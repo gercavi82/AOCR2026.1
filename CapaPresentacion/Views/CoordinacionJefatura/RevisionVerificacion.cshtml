@@ -9,6 +9,7 @@
 @{
     Layout = "~/Views/Shared/_LayoutAOCR.cshtml";
     ViewBag.Title = "Bandeja de revisión documental";
+    var abrirDocumental = string.Equals(Request["bandeja"], "documental", System.StringComparison.OrdinalIgnoreCase);
 
     var viewModel = Model ?? new CapaPresentacion.Models.CoordinacionJefaturaRevisionViewModel();
     var solicitudesControl = viewModel.SolicitudesControlDocumental ?? new List<SolicitudAOCR>();
@@ -143,13 +144,13 @@
         <div class="card-body p-0">
             <ul class="nav nav-tabs rv-nav" id="rvTabs" role="tablist">
                 <li class="nav-item" role="presentation">
-                    <button class="nav-link active" id="rv-tab-insp" data-bs-toggle="tab" data-bs-target="#rv-pane-insp" type="button" role="tab" aria-controls="rv-pane-insp" aria-selected="true">
+                    <button class="nav-link @(abrirDocumental ? "" : "active")" id="rv-tab-insp" data-bs-toggle="tab" data-bs-target="#rv-pane-insp" type="button" role="tab" aria-controls="rv-pane-insp" aria-selected="@(abrirDocumental ? "false" : "true")">
                         <i class="fas fa-user-check me-2"></i> Inspecciones en seguimiento
                         <span class="badge bg-success-subtle text-success ms-2">@inspeccionesSeguimientoItems.Count</span>
                     </button>
                 </li>
                 <li class="nav-item" role="presentation">
-                    <button class="nav-link" id="rv-tab-ctrl" data-bs-toggle="tab" data-bs-target="#rv-pane-ctrl" type="button" role="tab" aria-controls="rv-pane-ctrl" aria-selected="false">
+                    <button class="nav-link @(abrirDocumental ? "active" : "")" id="rv-tab-ctrl" data-bs-toggle="tab" data-bs-target="#rv-pane-ctrl" type="button" role="tab" aria-controls="rv-pane-ctrl" aria-selected="@(abrirDocumental ? "true" : "false")">
                         <i class="fas fa-folder-open me-2"></i> Control documental
                         <span class="badge bg-warning-subtle text-warning ms-2">@solicitudesControl.Count</span>
                     </button>
@@ -164,7 +165,7 @@
 
             <div class="tab-content rv-tab-content">
                 <!-- 1) INSPECCIONES (PRIMERO, ACTIVA) -->
-                <div class="tab-pane fade show active" id="rv-pane-insp" role="tabpanel" aria-labelledby="rv-tab-insp">
+                <div class="tab-pane fade @(abrirDocumental ? "" : "show active")" id="rv-pane-insp" role="tabpanel" aria-labelledby="rv-tab-insp">
                     @Html.Partial("_BandejaInspecciones", inspeccionesSeguimientoItems, new ViewDataDictionary {
                         { "puedeDecidirRevision", puedeDecidirRevision },
                         { "puedeAsignarInspectorRevision", puedeAsignarInspectorRevision },
@@ -174,8 +175,10 @@
                 </div>
 
                 <!-- 2) CONTROL DOCUMENTAL -->
-                <div class="tab-pane fade" id="rv-pane-ctrl" role="tabpanel" aria-labelledby="rv-tab-ctrl">
-                    @Html.Partial("_BandejaControlDocumental", solicitudesControl)
+                <div class="tab-pane fade @(abrirDocumental ? "show active" : "")" id="rv-pane-ctrl" role="tabpanel" aria-labelledby="rv-tab-ctrl">
+                    @Html.Partial("_BandejaControlDocumental", solicitudesControl, new ViewDataDictionary {
+                        { "puedeDecidirRevision", puedeDecidirRevision }
+                    })
                 </div>
 
                 <!-- 3) AOCR EN REVISIÓN -->

@@ -1302,7 +1302,18 @@
         </div>
     }
 
-    @if (puedeCompletarInformacionRt || puedeSubirDocumentosRt)
+    @if (puedeSubsanar)
+    {
+        <div class="alert alert-warning mb-3" id="rtDocumentosDevueltos" role="alert">
+            <h5>Documentación devuelta por el Inspector</h5>
+            <p>Revise el motivo de cada documento observado y cargue su versión corregida. Los documentos aceptados permanecen bloqueados para edición.</p>
+            <a class="btn btn-warning" href="@Url.Action("Subsanar", "SolicitudAOCR", new { id = Model.CodigoSolicitud })">
+                <i class="fas fa-file-upload me-1"></i> Ver motivos y reemplazar documentos devueltos
+            </a>
+        </div>
+    }
+
+    @if (!puedeSubsanar && (puedeCompletarInformacionRt || puedeSubirDocumentosRt))
     {
         <div class="card aocr-detail-card mb-3" id="rtCargaInformacion">
             <div class="card-body p-4">

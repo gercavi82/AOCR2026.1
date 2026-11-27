@@ -85,6 +85,19 @@ namespace CapaPresentacion.Infrastructure
                 Action = "Index"
             };
 
+            if (ProcesoActivo != null && ProcesoActivo.SolicitudActiva != null
+                && ProcesoActivo.OrdenActiva != null
+                && EstadoOrden.EsOrdenCerradaPostAprobacionFinanciera(ProcesoActivo.OrdenActiva.Estado)
+                && ProcesoActivo.OrdenActiva.CodigoSolicitud == ProcesoActivo.SolicitudActiva.CodigoSolicitud)
+            {
+                result.Controller = "SolicitudAOCR";
+                result.Action = EstadoSolicitud.PermiteEdicionFormularioEmision(ProcesoActivo.SolicitudActiva.Estado)
+                    ? "FormularioEmisionAOCR" : "Detalle";
+                result.RouteValues = new { id = ProcesoActivo.SolicitudActiva.CodigoSolicitud };
+                result.Mensaje = "El pago de la orden ya fue aprobado. Continúe con la Solicitud AOCR del proceso activo.";
+                return result;
+            }
+
             if (ProcesoActivo != null && ProcesoActivo.OrdenActiva != null)
             {
                 result.Controller = "OrdenRecaudacion";

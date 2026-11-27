@@ -8,6 +8,51 @@ namespace AOCR.Tests.Unit
     [TestClass]
     public class RevisionDocumentalCoordinadorFlowTests
     {
+        [DataTestMethod]
+        [DataRow("EN_REVISION", "ASIGNADA", "VERIFICACION")]
+        [DataRow("PENDIENTE", "EN_PROCESO", "VERIFICACION")]
+        [DataRow("ACEPTADA", "VERIFICACION_SOLICITUD", "VERIFICACION")]
+        [DataRow("ACEPTADA", "EN_PROCESO", "INSPECCION")]
+        public void BandejaCoordinador_AsignacionNoAdelantaLaEtapaDocumental(string documental, string inspeccion, string esperado)
+        {
+            var tipo = typeof(CapaPresentacion.Controllers.CoordinacionJefaturaController);
+            var flags = System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static;
+            var etapa = (string)tipo.GetMethod("DeterminarEtapaActual", flags)
+                .Invoke(null, new object[] { documental, inspeccion, true, false, false, false });
+            Assert.AreEqual(esperado, etapa);
+            if (etapa == "VERIFICACION")
+                Assert.AreEqual("Revisión de documentos", tipo.GetMethod("ResolverEtapaMostrar", flags)
+                    .Invoke(null, new object[] { etapa, false }));
+        }
+
+        [TestMethod]
+        public void Lv_RequiereAceptacionDircavYDesignacionVigenteFirmadaDelInspector()
+        {
+            var revision = new CapaDatos.Models.RevisionDocumentalCoordinadorRegistro
+            {
+                SolicitudId = 3, Estado = CapaDatos.Models.EstadoRevisionDocumentalCoordinador.AceptadaDcav,
+                InspectorConfirmadoId = 94, FechaHabilitacionLv = DateTime.Now, FechaHabilitacionInforme = DateTime.Now
+            };
+            var designacion = new CapaModelo.AocrDesignacionInspector
+            {
+                SolicitudId = 3, InspectorId = 94, Vigente = true,
+                FechaFirma = DateTime.Now, RutaDocumentoFirmado = "designacion.pdf"
+            };
+            Assert.IsFalse(RevisionDocumentalCoordinadorService.TieneAceptacionYDesignacionFirmada(revision, null, 94));
+            Assert.IsFalse(RevisionDocumentalCoordinadorService.TieneAceptacionYDesignacionFirmada(revision, designacion, 94));
+            designacion.Firmado = true;
+            Assert.IsTrue(RevisionDocumentalCoordinadorService.TieneAceptacionYDesignacionFirmada(revision, designacion, 94));
+            revision.Estado = CapaDatos.Models.EstadoRevisionDocumentalCoordinador.AceptadaCoordinador;
+            Assert.IsFalse(RevisionDocumentalCoordinadorService.TieneAceptacionYDesignacionFirmada(revision, designacion, 94));
+            revision.Estado = CapaDatos.Models.EstadoRevisionDocumentalCoordinador.AceptadaDcav;
+            Assert.IsFalse(RevisionDocumentalCoordinadorService.TieneAceptacionYDesignacionFirmada(revision, designacion, 95));
+            designacion.Vigente = false;
+            Assert.IsFalse(RevisionDocumentalCoordinadorService.TieneAceptacionYDesignacionFirmada(revision, designacion, 94));
+            designacion.Vigente = true;
+            revision.FechaHabilitacionLv = null;
+            Assert.IsFalse(RevisionDocumentalCoordinadorService.TieneAceptacionYDesignacionFirmada(revision, designacion, 94));
+        }
+
         [TestMethod]
         public void Inspector_TieneObservacionGeneralYFinalizacionExplicita()
         {

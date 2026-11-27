@@ -206,7 +206,7 @@ namespace CapaNegocio.Services
             var destinatarios = ResolverDestinatariosRt(solicitud);
             if (destinatarios.Count == 0)
             {
-                return ResultadoOperacion.Ok(null, "Sin destinatarios RT para correo de subsanación.");
+                return ResultadoOperacion.Error("No existe correo RT configurado para notificar la devolución. Revise los datos de contacto de la solicitud.");
             }
 
             var eventKeyBase = ConstruirEventKeyDocumentosDevueltos(

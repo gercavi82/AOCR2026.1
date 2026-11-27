@@ -1264,7 +1264,8 @@ WHERE codigo_solicitud=@id AND deleted_at IS NULL;";
                         var inspectorApoyoTipoValue = inspectorApoyo == null
                             ? (object)DBNull.Value
                             : (object)(inspectorApoyo.Tipo ?? string.Empty).Trim();
-                        var estadoNuevo = EstadoSolicitud.Normalizar("INSPECCION_ASIGNADA");
+                        // Asignar para revisión documental no inicia la inspección en campo.
+                        var estadoNuevo = esReasignacion ? estadoAnterior : EstadoSolicitud.EnRevision;
                         var estadoInspeccionPersistencia = ResolverEstadoInspeccionPersistencia(cn, EstadosInspeccion.VERIFICACION_SOLICITUD);
 
                         var setSolicitud = new List<string>();

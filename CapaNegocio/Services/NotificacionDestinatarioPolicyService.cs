@@ -305,14 +305,19 @@ namespace CapaNegocio.Services
                 return "Usuario AOCR";
             }
 
-            var nombre = string.Join(" ", new[]
-            {
-                usuario.NombreCompleto,
-                usuario.NombreUsuario,
-                usuario.ApellidoUsuario
-            }.Where(x => !string.IsNullOrWhiteSpace(x))).Trim();
+            var nombre = (usuario.NombreCompleto ?? string.Empty).Trim();
+            var apellido = (usuario.ApellidoUsuario ?? string.Empty).Trim();
+            if (string.IsNullOrWhiteSpace(nombre)
+                && !string.Equals((usuario.NombreUsuario ?? string.Empty).Trim(),
+                    (usuario.CodigoUsuario ?? string.Empty).Trim(), StringComparison.OrdinalIgnoreCase))
+                nombre = (usuario.NombreUsuario ?? string.Empty).Trim();
 
-            return string.IsNullOrWhiteSpace(nombre) ? usuario.CodigoUsuario ?? "Usuario AOCR" : nombre;
+            if (!string.IsNullOrWhiteSpace(apellido)
+                && !string.Equals(nombre, apellido, StringComparison.OrdinalIgnoreCase)
+                && !nombre.EndsWith(" " + apellido, StringComparison.OrdinalIgnoreCase))
+                nombre = (nombre + " " + apellido).Trim();
+
+            return string.IsNullOrWhiteSpace(nombre) ? "Usuario AOCR" : nombre;
         }
     }
 

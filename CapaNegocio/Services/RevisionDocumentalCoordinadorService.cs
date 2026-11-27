@@ -455,11 +455,19 @@ namespace CapaNegocio.Services
         public bool EstaAceptadaParaInspector(int solicitudId, int inspectorId)
         {
             var registro = _dao.ObtenerPorSolicitud(solicitudId);
+            var designacion = new AocrDesignacionDAO().ObtenerDesignacionVigente(solicitudId);
+            return TieneAceptacionYDesignacionFirmada(registro, designacion, inspectorId);
+        }
+
+        public static bool TieneAceptacionYDesignacionFirmada(RevisionDocumentalCoordinadorRegistro registro,
+            AocrDesignacionInspector designacion, int inspectorId)
+        {
             return registro != null
-                && (string.Equals(registro.Estado, EstadoRevisionDocumentalCoordinador.AceptadaCoordinador, StringComparison.OrdinalIgnoreCase)
-                    || string.Equals(registro.Estado, EstadoRevisionDocumentalCoordinador.AceptadaDcav, StringComparison.OrdinalIgnoreCase))
-                && (registro.DocumentoOficioId.GetValueOrDefault() > 0
-                    || string.Equals(registro.Estado, EstadoRevisionDocumentalCoordinador.AceptadaDcav, StringComparison.OrdinalIgnoreCase))
+                && string.Equals(registro.Estado, EstadoRevisionDocumentalCoordinador.AceptadaDcav, StringComparison.OrdinalIgnoreCase)
+                && designacion != null && designacion.Vigente && designacion.Firmado
+                && designacion.SolicitudId == registro.SolicitudId
+                && inspectorId > 0 && designacion.InspectorId == inspectorId
+                && designacion.FechaFirma.HasValue && !string.IsNullOrWhiteSpace(designacion.RutaDocumentoFirmado)
                 && registro.InspectorConfirmadoId.GetValueOrDefault() == inspectorId
                 && registro.FechaHabilitacionLv.HasValue
                 && registro.FechaHabilitacionInforme.HasValue;

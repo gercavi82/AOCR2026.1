@@ -127,10 +127,20 @@
                         <i class="fas fa-file-invoice me-2"></i> La factura ya esta disponible para descarga.
                     </div>
                 }
-                @if (!tieneComprobanteValido)
+                @if (!tieneComprobanteValido && estado == EstadoOrden.Borrador)
+                {
+                    <div class="alert alert-info mb-3">
+                        Primero genere la orden para habilitar la carga del comprobante de pago.
+                        @if (bloquearGeneracionPorSolicitudInspeccion)
+                        {
+                            <span>Antes debe cargar la Solicitud de Inspecciones firmada.</span>
+                        }
+                    </div>
+                }
+                else if (!tieneComprobanteValido && puedeSubirComprobante)
                 {
                     <div class="alert alert-warning mb-3">
-                        <i class="fas fa-exclamation-triangle me-2"></i> @mensajeComprobante
+                        <i class="fas fa-exclamation-triangle me-2"></i> Cargue el comprobante de depósito o transferencia para enviar el pago a revisión de Financiero.
                     </div>
                 }
                 @if (esDevuelta)
@@ -514,6 +524,18 @@
                                             data-bs-toggle="modal" data-bs-target="#modalPago">
                                         <i class="fas fa-upload"></i> Subir comprobante
                                     </button>
+                                }
+                                else if (puedeGenerar && !bloquearGeneracionPorSolicitudInspeccion)
+                                {
+                                    using (Html.BeginForm("Generar", "OrdenRecaudacion", FormMethod.Post))
+                                    {
+                                        @Html.AntiForgeryToken()
+                                        @Html.Hidden("id", orden.Id)
+                                        @Html.Hidden("abrirPago", true)
+                                        <button type="submit" class="btn btn-outline-light btn-sm">
+                                            <i class="fas fa-upload"></i> Generar orden y subir comprobante
+                                        </button>
+                                    }
                                 }
                                 else
                                 {

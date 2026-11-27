@@ -1825,7 +1825,7 @@ namespace CapaPresentacion.Controllers
         [HttpPost]
         [Authorize(Roles = "Solicitante,Administrador")]
         [ValidateAntiForgeryToken]
-        public async Task<ActionResult> Generar(int id)
+        public async Task<ActionResult> Generar(int id, bool abrirPago = false)
         {
             int idUsuario = GetUserId();
             if (idUsuario <= 0) return RedirectToAction("Login", "Account");
@@ -1890,7 +1890,7 @@ namespace CapaPresentacion.Controllers
                 {
                     TempData["OK"] = "Su Orden de Recaudación ha sido generada correctamente. Descargue el documento y cargue el comprobante de depósito o transferencia para que el área Financiera pueda realizar la revisión correspondiente.";
                     await EnviarNotificacionOrdenGeneradaAsync(orden);
-                    return RedirectToAction("Detalles", new { id = id });
+                    return RedirectToAction("Detalles", new { id = id, abrirPago });
                 }
 
                 TempData["Error"] = "No se pudo cambiar el estado de la orden.";

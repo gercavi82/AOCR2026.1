@@ -334,8 +334,7 @@ namespace CapaNegocio.Services
             // Compatibilidad: los expedientes cerrados antes de este flujo no tienen registro
             // coordinador y conservan su comportamiento. Todo expediente nuevo que sí lo tenga
             // queda bloqueado hasta la aceptación y confirmación explícita del inspector.
-            return !_coordinadorService.RequiereAceptacionCoordinador(inspeccion.CodigoSolicitud)
-                || _coordinadorService.EstaAceptadaParaInspector(
+            return _coordinadorService.EstaAceptadaParaInspector(
                     inspeccion.CodigoSolicitud,
                     inspeccion.CodigoInspector.GetValueOrDefault());
         }
@@ -398,12 +397,11 @@ namespace CapaNegocio.Services
                 return MensajeBloqueoPredeterminado;
             }
 
-            if (_coordinadorService.RequiereAceptacionCoordinador(inspeccion.CodigoSolicitud)
-                && !_coordinadorService.EstaAceptadaParaInspector(
+            if (!_coordinadorService.EstaAceptadaParaInspector(
                     inspeccion.CodigoSolicitud,
                     inspeccion.CodigoInspector.GetValueOrDefault()))
             {
-                return "La revision documental requiere verificacion de Coordinacion y aceptacion formal por DCAV. La aceptacion cierra la fase documental y habilita la LV para el inspector asignado.";
+                return "La LV y el informe técnico permanecen bloqueados hasta la aceptación documental de DIRCAV y la firma de la designación vigente del inspector.";
             }
 
             return ObtenerMensajeBloqueo(inspeccion.CodigoSolicitud);

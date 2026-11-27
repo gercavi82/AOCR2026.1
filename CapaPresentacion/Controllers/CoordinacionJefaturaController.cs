@@ -435,6 +435,10 @@ namespace CapaPresentacion.Controllers
 
         private static string ResolverEtapaMostrar(string etapaActual, bool esRt)
         {
+            if (string.Equals(etapaActual, "VERIFICACION", StringComparison.OrdinalIgnoreCase))
+            {
+                return "Revisión de documentos";
+            }
             if (esRt && string.Equals(etapaActual, "INSPECCION", StringComparison.OrdinalIgnoreCase))
             {
                 return "ACEPTACION_DE_RT";
@@ -461,8 +465,16 @@ namespace CapaPresentacion.Controllers
                 return "FIRMA";
             }
 
+            // Tener inspector asignado no significa que haya iniciado la inspección.
             if (string.Equals(estadoInspeccion, "ASIGNADA", StringComparison.OrdinalIgnoreCase)
-                || string.Equals(estadoInspeccion, "EN_PROCESO", StringComparison.OrdinalIgnoreCase))
+                || string.Equals(estadoInspeccion, "VERIFICACION_SOLICITUD", StringComparison.OrdinalIgnoreCase)
+                || string.Equals(estadoDocumental, "PENDIENTE", StringComparison.OrdinalIgnoreCase)
+                || string.Equals(estadoDocumental, "EN_REVISION", StringComparison.OrdinalIgnoreCase))
+            {
+                return "VERIFICACION";
+            }
+
+            if (string.Equals(estadoInspeccion, "EN_PROCESO", StringComparison.OrdinalIgnoreCase))
             {
                 return "INSPECCION";
             }
@@ -675,7 +687,7 @@ namespace CapaPresentacion.Controllers
         }
 
         [AocrAuthorize(Modulo = "CoordinacionJefatura", Accion = "RevisionVerificacion")]
-        public ActionResult RevisionVerificacion()
+        public ActionResult RevisionVerificacion(bool pendientesAceptacion = false)
         {
             var solicitudes = _solicitudDao.ObtenerTodos() ?? new List<SolicitudAOCR>();
             var inspecciones = _inspeccionDao.ListarTodas() ?? new List<Inspeccion>();
@@ -693,6 +705,9 @@ namespace CapaPresentacion.Controllers
                             || string.Equals(s.Estado, AocrEstadosProceso.PendienteCoordinador, StringComparison.OrdinalIgnoreCase)
                             || string.Equals(s.Estado, AocrEstadosProceso.DevueltoInspector, StringComparison.OrdinalIgnoreCase);
                     })
+                    .Where(s => !pendientesAceptacion
+                        || string.Equals(s.Estado, AocrEstadosProceso.PendienteCoordinador, StringComparison.OrdinalIgnoreCase)
+                        || EstadoSolicitud.Normalizar(s.Estado) == EstadoSolicitud.AceptacionDocumental)
                     .OrderByDescending(s => s.FechaSolicitud ?? DateTime.MinValue)
                     .Take(30)
                     .ToList(),

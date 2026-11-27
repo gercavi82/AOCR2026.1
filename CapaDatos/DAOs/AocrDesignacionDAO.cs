@@ -750,8 +750,7 @@ UPDATE public.aocr_tbdesignacion_inspector
                             cmdUpd.ExecuteNonQuery();
                         }
 
-                        // La aceptación DCAV cierra el control documental y habilita la LV.
-                        // La firma del oficio continúa como un trámite independiente.
+                        // La aceptación documental sola no habilita LV ni informe: falta la firma del oficio.
                         using (var existeRevision = new NpgsqlCommand("SELECT to_regclass('public.aocr_revision_documental_coordinador') IS NOT NULL", cn, tx))
                         {
                             if (Convert.ToBoolean(existeRevision.ExecuteScalar()))
@@ -760,7 +759,7 @@ UPDATE public.aocr_tbdesignacion_inspector
 UPDATE public.aocr_revision_documental_coordinador r
 SET estado='ACEPTADA_POR_DCAV',
     inspector_confirmado_id=COALESCE(NULLIF((to_jsonb(s)->>'codigo_tecnico')::integer,0), NULLIF(r.inspector_confirmado_id,0), r.inspector_original_id),
-    fecha_habilitacion_lv=NOW(), fecha_habilitacion_informe=NOW(), fecha_actualizacion=NOW()
+    fecha_habilitacion_lv=NULL, fecha_habilitacion_informe=NULL, fecha_actualizacion=NOW()
 FROM public.aocr_tbsolicitud s
 WHERE r.solicitud_id=@solicitud AND s.codigo_solicitud=r.solicitud_id
   AND r.activo=TRUE AND r.estado='PENDIENTE_ACEPTACION_DCAV'
@@ -1458,8 +1457,7 @@ WHERE solicitud_id = @solicitud_id
                         cmdEst.ExecuteNonQuery();
                     }
 
-                    // Compatibilidad con aceptaciones históricas pendientes de habilitación.
-                    // Las nuevas aceptaciones ya habilitaron la LV y conservan sus fechas.
+                    // La firma de la designación habilita la fase operativa para el inspector designado.
                     using (var existeRevision = new NpgsqlCommand("SELECT to_regclass('public.aocr_revision_documental_coordinador') IS NOT NULL", cn, tx))
                     {
                         if (Convert.ToBoolean(existeRevision.ExecuteScalar()))
@@ -1468,7 +1466,7 @@ WHERE solicitud_id = @solicitud_id
 UPDATE public.aocr_revision_documental_coordinador
 SET estado='ACEPTADA_POR_DCAV', inspector_confirmado_id=@inspector,
     fecha_habilitacion_lv=NOW(), fecha_habilitacion_informe=NOW(), fecha_actualizacion=NOW()
-WHERE solicitud_id=@solicitud AND activo=TRUE AND estado='PENDIENTE_ACEPTACION_DCAV';", cn, tx))
+WHERE solicitud_id=@solicitud AND activo=TRUE AND estado IN ('PENDIENTE_ACEPTACION_DCAV','ACEPTADA_POR_DCAV');", cn, tx))
                             {
                                 habilitar.Parameters.AddWithValue("@inspector", desigVigente.InspectorId);
                                 habilitar.Parameters.AddWithValue("@solicitud", p.SolicitudId);

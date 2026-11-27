@@ -5,11 +5,12 @@
 @using System.Web.Mvc.Html
 @{
     var solicitudes = Model ?? new System.Collections.Generic.List<CapaModelo.SolicitudAOCR>();
+    var puedeDecidirRevision = ViewData["puedeDecidirRevision"] is bool && (bool)ViewData["puedeDecidirRevision"];
 }
 
 <div class="rv-pane-header d-flex justify-content-between align-items-center mb-3">
     <div>
-        <h3 class="rv-pane-title"><i class="fas fa-folder-open text-primary me-2"></i> Bandeja de Revisión Documental (Coordinación)</h3>
+        <h3 class="rv-pane-title"><i class="fas fa-folder-open text-primary me-2"></i> Aceptación de documentación y Designación de Inspector para inspección solicitada</h3>
         <p class="rv-pane-sub text-muted mb-0">Gestión obligatoria de revisiones finalizadas por inspectores: validación, devolución con comentarios y remisión formal a DIRCAV.</p>
     </div>
     @Html.Partial("_StatusBadge", null, new ViewDataDictionary { { "Estado", solicitudes.Any() ? "En bandeja" : "Completado" } })
@@ -109,7 +110,7 @@ else
                                     <i class="fas fa-eye me-1"></i>Ver
                                 </a>
 
-                                @if (esPendienteCoord)
+                                @if (esPendienteCoord && puedeDecidirRevision)
                                 {
                                     <button type="button" class="btn btn-outline-warning" data-bs-toggle="modal" data-bs-target="#@modalDevolverId" title="Devolver al Inspector con comentario">
                                         <i class="fas fa-undo me-1"></i>Devolver
@@ -121,13 +122,13 @@ else
                                         <input type="hidden" name="solicitudId" value="@item.CodigoSolicitud" />
                                         <input type="hidden" name="observacion" value="Expediente documental validado por Coordinacion y remitido a DIRCAV." />
                                         <button type="button" class="btn btn-success" onclick="if(confirm('¿Está seguro de remitir este expediente documental a DIRCAV?')){ document.getElementById('@formRemitirId').submit(); }" title="Remitir oficialmente a DIRCAV">
-                                            <i class="fas fa-paper-plane me-1"></i>Remitir a DIRCAV
+                                            <i class="fas fa-paper-plane me-1"></i>Enviar a DIRCAV
                                         </button>
                                     }
                                 }
                             </div>
 
-                            @if (esPendienteCoord)
+                            @if (esPendienteCoord && puedeDecidirRevision)
                             {
                                 <!-- Modal de Devolución al Inspector -->
                                 <div class="modal fade text-start" id="@modalDevolverId" tabindex="-1" aria-labelledby="@(modalDevolverId)_label" aria-hidden="true">

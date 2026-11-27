@@ -6,12 +6,49 @@ using CapaModelo;
 using CapaModelo.Common;
 using CapaNegocio.Services;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
+using CapaDatos.Services;
+using System.Threading.Tasks;
 
 namespace AOCR.Tests.Unit
 {
     [TestClass]
     public class DocumentoSubsanacionTests
     {
+        private sealed class ColaDevolucionPrueba : IEmailQueueService
+        {
+            public readonly List<EmailQueueItem> Items = new List<EmailQueueItem>();
+            public Task<int> EncolarAsync(EmailQueueItem item) { Items.Add(item); return Task.FromResult(Items.Count); }
+            public Task<int> EncolarConAdjuntosAsync(EmailQueueItem item, IEnumerable<EmailAttachmentItem> adjuntos) { return EncolarAsync(item); }
+            public Task<bool> ExisteNotificacionAsync(string tipo, string clave, int? solicitud = null)
+                { return Task.FromResult(Items.Any(x => x.TipoNotificacion == tipo && x.EventKey == clave && x.SolicitudId == solicitud)); }
+            public Task<EmailQueueItem> ObtenerSiguienteAsync() { return Task.FromResult<EmailQueueItem>(null); }
+            public Task ActualizarEstadoAsync(int id, string estado, string error = null) { return Task.CompletedTask; }
+            public Task MarcarEnviadoAsync(int id, string messageId) { return Task.CompletedTask; }
+            public Task<IEnumerable<EmailQueueItem>> ObtenerPendientesAsync(int limite = 10) { return Task.FromResult<IEnumerable<EmailQueueItem>>(Items); }
+            public Task ReprogramarReintentoAsync(int id, TimeSpan delay) { return Task.CompletedTask; }
+            public Task<int> ReactivarEnviandoAbandonadosAsync(TimeSpan antiguedad) { return Task.FromResult(0); }
+        }
+
+        [TestMethod]
+        public void DevolucionRt_EncolaMotivoYAccesoSinDuplicarElMismoEvento()
+        {
+            var cola = new ColaDevolucionPrueba();
+            var servicio = new DocumentoSubsanacionService(new RevisionDocumentalService(new FakeUsuarioAS400DAO(), new FakeEmpresaAS400DAO()), cola);
+            var solicitud = new SolicitudAOCR { CodigoSolicitud = 2, NumeroSolicitud = "DGAC-GOP-2026-AOCR003",
+                NombreOperador = "COPA", CorreoRepresentanteTecnico = "rt@example.test", Email = "rt@example.test" };
+            var documentos = new[] { new DocumentoDevueltoNotificacionItem { CodigoDocumento = 18, Etiqueta = "AOC", Observacion = "Falta firma" } };
+            var primero = servicio.EncolarCorreoDocumentosDevueltosInspector(solicitud, documentos, "Inspector", "https://example.test/Subsanar/2", null);
+            Assert.IsTrue(primero.Exitoso);
+            Assert.AreEqual(1, Convert.ToInt32(primero.Datos));
+            Assert.AreEqual("rt@example.test", cola.Items.Single().Para);
+            StringAssert.Contains(cola.Items.Single().Cuerpo, "Falta firma");
+            StringAssert.Contains(cola.Items.Single().Cuerpo, "https://example.test/Subsanar/2");
+            servicio.EncolarCorreoDocumentosDevueltosInspector(solicitud, documentos, "Inspector", "https://example.test/Subsanar/2", null);
+            Assert.AreEqual(1, cola.Items.Count);
+            solicitud.CorreoRepresentanteTecnico = solicitud.Email = null;
+            Assert.IsFalse(servicio.EncolarCorreoDocumentosDevueltosInspector(solicitud, documentos, "Inspector", "https://example.test", null).Exitoso);
+        }
+
     public class FakeUsuarioAS400DAO : CapaDatos.Interfaces.IUsuarioAS400DAO
     {
         public string ObtenerCodigoCiudadPorCodigoUsuario(string codigoUsuario) => "UIO";

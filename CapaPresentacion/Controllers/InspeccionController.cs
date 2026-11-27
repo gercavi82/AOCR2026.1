@@ -2393,6 +2393,12 @@ namespace CapaPresentacion.Controllers
                 return RedirectToAction("Detalle", new { id, estacionId = EstacionNavegacion() });
             }
 
+            if (!_revisionDocumentalService.EstaInspeccionHabilitadaParaEjecucion(inspeccion))
+            {
+                TempData["Error"] = _revisionDocumentalService.ObtenerMensajeInspeccionNoHabilitada(inspeccion);
+                return RedirectToAction("Detalle", new { id, estacionId = EstacionNavegacion() });
+            }
+
             string mensajeBloqueoDocumentalRt;
             if (!new AocrPostPagoWorkflowService().PuedeInspectorIniciarRevisionDocumental(id, out mensajeBloqueoDocumentalRt))
             {
@@ -5289,6 +5295,7 @@ namespace CapaPresentacion.Controllers
 
         private bool InspectorTieneRevisionDocumentalConfirmada(Inspeccion inspeccion)
         {
+            if (!_revisionDocumentalService.EstaInspeccionHabilitadaParaEjecucion(inspeccion)) return false;
             if (RevisionDocumentalService.InspectorConfirmoCierreDocumental(inspeccion))
             {
                 return true;
@@ -7277,7 +7284,7 @@ namespace CapaPresentacion.Controllers
                     "LV_BORRADOR");
             var puedeEditarInformeTecnico = PuedeEditarInformeTecnicoModal(inspeccion) && InformePuedeEditarsePorInspector(informe);
             var estadoRevisionDocumental = ObtenerEstadoRevisionDocumentalSeguro(inspeccion != null ? inspeccion.CodigoSolicitud : 0);
-            var puedeAbrirLvEae = estadoRevisionDocumental.DocumentacionAprobada;
+            var puedeAbrirLvEae = _revisionDocumentalService.PuedeInspectorAbrirFaseOperativaLv(inspeccion);
             var puedeAbrirInformeTecnico = puedeAbrirLvEae
                 && (!usaFlujoLv || (listaVerificacion != null && listaVerificacion.Finalizado && listaVerificacion.FirmadoTecnico));
             var mensajeBloqueo = (EsRolInspector() || EsAdmin()) && !puedeEditarInformeTecnico
