@@ -58,7 +58,7 @@
                     var mostrarAccionPrincipal = !string.IsNullOrWhiteSpace(item.UrlAccionPrincipal)
                         && !string.Equals(item.UrlAccionPrincipal, item.UrlDetalle, StringComparison.OrdinalIgnoreCase)
                         && !string.Equals(item.TextoAccionPrincipal, "Ver", StringComparison.OrdinalIgnoreCase);
-                    var searchIndex = string.Join(" ", new[] { item.NumeroSolicitud, item.Compania, item.Tipo, item.EstadoGeneral, item.EstadoDocumental, item.EstadoInspeccion, item.Inspector, item.EtapaActual, item.EtapaMostrar, item.ResumenKanban }.Where(x => !string.IsNullOrWhiteSpace(x)));
+                    var searchIndex = string.Join(" ", new[] { item.NumeroSolicitud, item.Compania, item.Tipo, item.EstadoGeneral, item.EstadoDocumental, item.EstadoInspeccion, item.Inspector, item.SituacionTramite, item.UsuarioActual, item.EtapaActual, item.EtapaMostrar, item.ResumenKanban }.Where(x => !string.IsNullOrWhiteSpace(x)));
 
                     <article class="di3-card aocr-kanban-card di3-card--@item.ColorKanban @(item.EsUrgente ? "di3-card--urgent" : null)"
                              data-search="@searchIndex.ToLowerInvariant()"
@@ -83,7 +83,8 @@
                         <div class="di3-card__info">
                             <span class="di3-card__meta-item @(string.IsNullOrWhiteSpace(item.Inspector) ? "aocr-kanban-card__warning" : null)"><i class="fas fa-user-check"></i> Responsable: @(string.IsNullOrWhiteSpace(item.Inspector) ? "Inspector no asignado" : item.Inspector)</span>
                             <span class="di3-card__meta-item"><i class="fas fa-calendar-days"></i> @(item.Fecha.HasValue ? item.Fecha.Value.ToString("dd/MM/yyyy") : "—")</span>
-                            <span class="di3-card__meta-item"><i class="fas fa-route"></i> Área: @(string.IsNullOrWhiteSpace(item.EtapaMostrar) ? item.EtapaActual : item.EtapaMostrar)</span>
+                            <span class="di3-card__meta-item"><i class="fas fa-route"></i> Situación: @item.SituacionTramite</span>
+                            <span class="di3-card__meta-item"><i class="fas fa-user"></i> Usuario actual: @item.UsuarioActual</span>
                         </div>
                         <div class="di3-card__bottom">
                             <div class="di3-card__sigs">
@@ -1296,7 +1297,8 @@
                                     <th>Estado</th>
                                     <th>Inspección</th>
                                     <th>Inspector</th>
-                                    <th>Etapa</th>
+                                    <th>Situación del trámite</th>
+                                    <th>Usuario actual</th>
                                     <th>Firmas</th>
                                     <th>Fecha</th>
                                     <th class="text-end">Acciones</th>
@@ -1311,7 +1313,7 @@
                                         && !string.Equals(item.UrlAccionPrincipal, item.UrlDetalle, StringComparison.OrdinalIgnoreCase)
                                         && !string.Equals(item.TextoAccionPrincipal, "Ver", StringComparison.OrdinalIgnoreCase);
                                     <tr data-coordination-row
-                                        data-search="@((item.NumeroSolicitud + " " + item.Compania + " " + item.Tipo).ToLowerInvariant())"
+                                        data-search="@((item.NumeroSolicitud + " " + item.Compania + " " + item.Tipo + " " + item.SituacionTramite + " " + item.UsuarioActual).ToLowerInvariant())"
                                         data-status="@((item.EstadoGeneral ?? string.Empty).ToUpperInvariant())"
                                         data-inspector="@((item.Inspector ?? string.Empty).ToUpperInvariant())"
                                         data-priority="@(item.EsUrgente ? "URGENTE" : "NORMAL")"
@@ -1325,7 +1327,8 @@
                                         <td><span class="@badgeGeneral.CssClass">@badgeGeneral.Text</span></td>
                                         <td><span class="@badgeInspeccion.CssClass">@badgeInspeccion.Text</span></td>
                                         <td>@item.Inspector</td>
-                                        <td>@Html.Partial("_StatusBadge", null, new ViewDataDictionary { { "Estado", item.EtapaMostrar ?? item.EtapaActual } })</td>
+                                        <td>@item.SituacionTramite</td>
+                                        <td>@item.UsuarioActual</td>
                                         <td>
                                             <div class="di3-sigs-inline">
                                                 <span class="di3-sig"><span class="di3-dot @(item.FirmaInspector ? "di3-dot--ok" : "")"></span> Insp</span>

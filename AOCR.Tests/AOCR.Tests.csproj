@@ -95,6 +95,7 @@
     <Compile Include="Unit\Ac07MatrizPruebasObligatoriasTests.cs" />
     <Compile Include="Integration\Ac07PersistenciaEstacionesTests.cs" />
     <Compile Include="Unit\Ac08ValidacionCompletitudLvTests.cs" />
+    <Compile Include="Unit\LvNavegacionTests.cs" />
     <Compile Include="Unit\Ac08MatrizPruebasObligatoriasTests.cs" />
     <Compile Include="Unit\Ac09DepuracionInformeTecnicoTests.cs" />
     <Compile Include="Unit\Ac10CondicionesLimitacionesTests.cs" />
@@ -143,6 +144,7 @@
     <Compile Include="Unit\RTServiceStateTests.cs" />
     <Compile Include="Unit\SecurityTests.cs" />
     <Compile Include="Unit\SidebarRoleMatrixTests.cs" />
+    <Compile Include="Unit\SituacionTramiteDashboardTests.cs" />
     <Compile Include="Integration\FlujoCompletoTests.cs" />
     <Compile Include="Integration\NoConformidadDAOTests.cs" />
     <Compile Include="Integration\Gate1NoConformidadRelacionesIntegrationTests.cs" />

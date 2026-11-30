@@ -842,6 +842,14 @@ namespace CapaPresentacion.Controllers
             var referenciaCanonica = ObtenerReferenciaDetalle(inspeccion, solicitudDetalle);
             var rutaCanonica = ConstruirRutaDetalle(referenciaCanonica);
             var rutaActual = Request != null && Request.Url != null ? Request.Url.AbsolutePath : string.Empty;
+            var estacionesUrl = Request?.QueryString.GetValues("estacionId");
+            if (estacionesUrl != null && estacionesUrl.Length > 1)
+            {
+                var valores = estacionesUrl.Distinct(StringComparer.Ordinal).ToList();
+                if (valores.Count != 1) return new HttpStatusCodeResult(400, "La URL contiene estaciones distintas. Seleccione una sola estación.");
+                return Redirect(CombinarParametrosNavegacion(rutaCanonica + Request.Url.Query,
+                    new Dictionary<string, string> { { "estacionId", valores[0] } }));
+            }
             if (!string.IsNullOrWhiteSpace(rutaCanonica)
                 && (!string.Equals(referenciaDetalle, referenciaCanonica, StringComparison.OrdinalIgnoreCase)
                     || !string.Equals(rutaActual, rutaCanonica, StringComparison.OrdinalIgnoreCase)))
@@ -9553,17 +9561,19 @@ namespace CapaPresentacion.Controllers
                 return url;
             }
 
-            var partes = queryParams
-                .Where(item => !string.IsNullOrWhiteSpace(item.Key) && item.Value != null)
-                .Select(item => HttpUtility.UrlEncode(item.Key) + "=" + HttpUtility.UrlEncode(item.Value))
-                .ToArray();
+            return CombinarParametrosNavegacion(url, queryParams);
+        }
 
-            if (partes.Length == 0)
-            {
-                return url;
-            }
-
-            return url + (url.Contains("?") ? "&" : "?") + string.Join("&", partes);
+        private static string CombinarParametrosNavegacion(string url, IDictionary<string, string> parametros)
+        {
+            var partesFragmento = url.Split(new[] { '#' }, 2);
+            var partesUrl = partesFragmento[0].Split(new[] { '?' }, 2);
+            var consulta = HttpUtility.ParseQueryString(partesUrl.Length > 1 ? partesUrl[1] : string.Empty);
+            foreach (var parametro in parametros.Where(p => !string.IsNullOrWhiteSpace(p.Key) && p.Value != null))
+                consulta[parametro.Key] = parametro.Value;
+            var query = consulta.ToString();
+            return partesUrl[0] + (string.IsNullOrWhiteSpace(query) ? string.Empty : "?" + query)
+                + (partesFragmento.Length > 1 ? "#" + partesFragmento[1] : string.Empty);
         }
 
         private static string LimpiarNombreArchivoVisible(string fileName)

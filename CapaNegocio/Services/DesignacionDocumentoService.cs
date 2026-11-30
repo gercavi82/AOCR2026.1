@@ -285,7 +285,7 @@ namespace CapaNegocio.Services
                 AgregarParDatos(tablaInspectores, "Inspector Principal:", model.InspectorPrincipalNombre, fuenteNegrita, fuenteNormal);
                 AgregarParDatos(tablaInspectores, "Identificación / Cédula:", model.InspectorPrincipalCedula, fuenteNegrita, fuenteNormal);
                 AgregarParDatos(tablaInspectores, "Cargo / Función:", model.InspectorPrincipalCargo, fuenteNegrita, fuenteNormal);
-                AgregarParDatos(tablaInspectores, "Autoridad Designante:", "DIRCAV - DGAC", fuenteNegrita, fuenteNormal);
+                AgregarParDatos(tablaInspectores, "Autoridad Designante:", "DCAV", fuenteNegrita, fuenteNormal);
 
                 if (!string.IsNullOrWhiteSpace(model.InspectorApoyoNombre))
                 {

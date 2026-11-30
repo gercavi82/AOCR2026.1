@@ -258,6 +258,23 @@ namespace CapaPresentacion.Controllers
             }
 
             var items = new List<DashboardGestionIntegralItemViewModel>();
+            var solicitudesDashboard = (_solicitudDao.ObtenerTodos() ?? new List<SolicitudAOCR>())
+                .GroupBy(s => s.CodigoSolicitud).ToDictionary(g => g.Key, g => g.First());
+            var revisionCoordinadorDashboard = new RevisionDocumentalCoordinadorService();
+            var nombresUsuariosDashboard = new Dictionary<int, string>();
+            Func<int, string> nombreUsuarioDashboard = usuarioId =>
+            {
+                if (usuarioId <= 0) return string.Empty;
+                string nombre;
+                if (nombresUsuariosDashboard.TryGetValue(usuarioId, out nombre)) return nombre;
+                var usuario = UsuarioDAO.ObtenerPorId(usuarioId);
+                nombre = usuario != null ? (usuario.NombreCompleto ?? string.Empty).Trim() : string.Empty;
+                var apellido = usuario != null ? (usuario.ApellidoUsuario ?? string.Empty).Trim() : string.Empty;
+                if (!string.IsNullOrWhiteSpace(apellido) && !nombre.EndsWith(apellido, StringComparison.OrdinalIgnoreCase))
+                    nombre = (nombre + " " + apellido).Trim();
+                nombresUsuariosDashboard[usuarioId] = nombre;
+                return nombre;
+            };
 
             foreach (var codigoSolicitud in solicitudIds)
             {
@@ -286,10 +303,29 @@ namespace CapaPresentacion.Controllers
                 var firmaInspector = documento != null && documento.FirmadoInspector;
                 var firmaDirdac = documento != null && documento.FirmadoDirdac;
                 var tieneInspector = !string.Equals(inspector, "No asignado", StringComparison.OrdinalIgnoreCase);
+                SolicitudAOCR solicitudDashboard;
+                solicitudesDashboard.TryGetValue(codigoSolicitud, out solicitudDashboard);
+                var revisionCoord = revisionCoordinadorDashboard.ObtenerPorSolicitud(codigoSolicitud);
+                var inspeccionHabilitada = revisionDocumental.DocumentacionAprobada
+                    && revisionCoordinadorDashboard.EstaAceptadaParaInspector(codigoSolicitud,
+                        solicitudDashboard != null ? solicitudDashboard.CodigoTecnico.GetValueOrDefault() : 0);
+                var situacion = SituacionTramiteDashboardHelper.Resolver(solicitudDashboard?.Estado,
+                    tieneInspector, inspeccionHabilitada, revisionDocumental.DocumentosObservadosDevueltos > 0,
+                    revisionCoord?.Estado, revisionDocumental.ResponsableActual);
+                var usuarioActual = situacion.Responsable == "RT"
+                    ? "RT — " + FirstNonEmpty(nombreUsuarioDashboard(solicitudDashboard?.CodigoUsuario ?? 0), "sin usuario identificado")
+                    : situacion.Responsable == "INSPECTOR"
+                    ? "Inspector — " + FirstNonEmpty(nombreUsuarioDashboard(solicitudDashboard?.CodigoTecnico ?? 0), inspector)
+                    : situacion.Responsable == "COORDINADOR" ? "Coordinación — bandeja del equipo"
+                    : situacion.Responsable == "DCAV" ? "DCAV — bandeja del equipo"
+                    : situacion.Responsable == "DIRDAC" ? "DIRDAC — bandeja del equipo"
+                    : situacion.Responsable == "DIRECCION" ? "Dirección / Jefatura — bandeja del equipo"
+                    : situacion.Responsable == "FINANCIERO" ? "Financiero — bandeja del equipo" : "Finalizado — sin actuación pendiente";
                 var listoParaFirma = documento != null &&
                     ((firmaInspector && !firmaDirdac)
                     || (!firmaInspector && string.Equals(estadoInspeccion, "FINALIZADA", StringComparison.OrdinalIgnoreCase)));
                 var etapaActual = DeterminarEtapaActual(estadoDocumental, estadoInspeccion, tieneInspector, firmaInspector, firmaDirdac, listoParaFirma);
+                if (situacion.Etapa == 4) etapaActual = "INSPECCION";
                 var estadoGeneral = DeterminarEstadoGeneral(estadoDocumental, estadoInspeccion, firmaDirdac, listoParaFirma, etapaActual);
                 var fecha = MaxDate(
                     documento != null ? documento.FechaUltimaActualizacion : null,
@@ -387,6 +423,8 @@ namespace CapaPresentacion.Controllers
                     EstadoDocumental = estadoDocumental,
                     EstadoInspeccion = estadoInspeccion,
                     Inspector = inspector,
+                    SituacionTramite = situacion.Situacion,
+                    UsuarioActual = usuarioActual,
                     EtapaActual = etapaActual,
                     EtapaMostrar = etapaMostrar,
                     FirmaInspector = firmaInspector,

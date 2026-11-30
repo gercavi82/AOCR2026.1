@@ -223,7 +223,7 @@ namespace CapaPresentacion.Controllers
         [Authorize(Roles = "Financiero")]
         [ValidateAntiForgeryToken]
         [RequirePermission("FIN_APROBAR_PAGO")]
-        public ActionResult AprobarPagoConFactura(AprobarPagoConFacturaVM model, HttpPostedFileBase facturaFile)
+        public ActionResult AprobarPagoConFactura(AprobarPagoConFacturaVM model, HttpPostedFileBase facturaFile, HttpPostedFileBase comprobanteDeFinanciero = null)
         {
             if (model != null && _ordenDAO.ListarCorreccionesFinancieras(model.OrdenId).Any())
                 return JsonErrorLogged("La orden fue devuelta por Inspector. Use Corregir y volver a validar en la bandeja financiera.");
@@ -306,6 +306,9 @@ namespace CapaPresentacion.Controllers
             {
                 return JsonErrorLogged("El total no coincide con subtotal + IVA.");
             }
+
+            var errorSoportes = GuardarSoportesEmitidosFinanciero(model.OrdenId, facturaFile, comprobanteDeFinanciero);
+            if (errorSoportes != null) return JsonErrorLogged(errorSoportes);
 
             var uploadOptions = new FileUploadOptions
             {
@@ -456,7 +459,7 @@ namespace CapaPresentacion.Controllers
         [ValidateAntiForgeryTokenAjax]
         [RequirePermission("FIN_APROBAR_PAGO")]
         [AocrAuthorize(Modulo = "Financiero", Accion = "AprobarYEnviarAS400", CodigoOrdenParameter = "ordenId")]
-        public ActionResult AprobarYEnviarAS400(int ordenId)
+        public ActionResult AprobarYEnviarAS400(int ordenId, HttpPostedFileBase facturaFinanciero = null, HttpPostedFileBase comprobanteDeFinanciero = null)
         {
             if (ordenId > 0 && _ordenDAO.ListarCorreccionesFinancieras(ordenId).Any())
                 return JsonErrorLogged("Debe corregir y validar la devolución del Inspector antes de continuar.");
@@ -504,6 +507,9 @@ namespace CapaPresentacion.Controllers
             {
                 var pagoEnt = _ordenDAO.ObtenerUltimoPagoPorOrden(ordenId);
                 var pagoId = pagoEnt != null ? (int?)pagoEnt.Id : null;
+
+                var errorSoportes = GuardarSoportesEmitidosFinanciero(ordenId, facturaFinanciero, comprobanteDeFinanciero);
+                if (errorSoportes != null) return JsonErrorLogged(errorSoportes);
                 var aprobacionIdempotente = false;
 
                 if (permiteAprobar)
@@ -1354,6 +1360,54 @@ namespace CapaPresentacion.Controllers
 
             return DateTime.TryParse(raw, CultureInfo.CurrentCulture, DateTimeStyles.None, out value) ||
                    DateTime.TryParse(raw, CultureInfo.InvariantCulture, DateTimeStyles.None, out value);
+        }
+
+        private string GuardarSoportesEmitidosFinanciero(int ordenId, HttpPostedFileBase factura, HttpPostedFileBase comprobanteDe)
+        {
+            var dao = new SoporteFinancieroDAO();
+            if ((factura == null || factura.ContentLength == 0) && (comprobanteDe == null || comprobanteDe.ContentLength == 0))
+            {
+                var actuales = dao.Listar(ordenId);
+                return FinancieroAprobacionPagoOrchestrator.SoportesFinancierosCompletos(actuales
+                    .Where(s => System.IO.File.Exists(CapaNegocio.Helpers.FileStorageHelper.ResolvePhysicalPath(s.Ruta)))
+                    .Select(s => s.Tipo))
+                    ? null : "Adjunte la factura y el comprobante DE emitidos por Financiero.";
+            }
+            if (factura == null || factura.ContentLength <= 0 || comprobanteDe == null || comprobanteDe.ContentLength <= 0)
+                return "Debe adjuntar ambos documentos: factura y comprobante DE.";
+            var usuarioId = ObtenerUsuarioIdActual();
+            if (usuarioId <= 0) return "No se pudo identificar al usuario de Financiero. Ingrese nuevamente.";
+            var options = new FileUploadOptions
+            {
+                BasePath = CapaNegocio.Helpers.FileStorageHelper.GetPhysicalBasePath("~/App_Data/AOCR/SoportesFinanciero"),
+                Subfolder = ordenId.ToString(), AllowedExtensions = new[] { ".pdf", ".jpg", ".jpeg", ".png" },
+                AllowedContentTypes = null, MaxSizeMb = 10, ValidateMagicBytes = true
+            };
+            FileUploadResult facturaGuardada;
+            FileUploadResult deGuardado;
+            string error;
+            if (!FileUploadService.TrySave(factura, options, out facturaGuardada, out error)) return error;
+            var rutaFactura = "~/App_Data/AOCR/SoportesFinanciero/" + ordenId + "/" + facturaGuardada.StoredName;
+            if (!FileUploadService.TrySave(comprobanteDe, options, out deGuardado, out error))
+            {
+                CapaNegocio.Helpers.FileStorageHelper.DeleteFile(rutaFactura);
+                return error;
+            }
+            var rutaDe = "~/App_Data/AOCR/SoportesFinanciero/" + ordenId + "/" + deGuardado.StoredName;
+            try
+            {
+                dao.RegistrarPar(ordenId, rutaFactura, System.IO.Path.GetFileName(factura.FileName), facturaGuardada.HashSha256,
+                    rutaDe, System.IO.Path.GetFileName(comprobanteDe.FileName), deGuardado.HashSha256, usuarioId);
+                return null;
+            }
+            catch (Exception ex)
+            {
+                CapaNegocio.Helpers.FileStorageHelper.DeleteFile(rutaFactura);
+                CapaNegocio.Helpers.FileStorageHelper.DeleteFile(rutaDe);
+                CapaNegocio.LogBL.RegistrarError("Error guardando soportes de Financiero. OrdenId=" + ordenId,
+                    ex.ToString(), "FinancieroController");
+                return "No fue posible registrar los documentos de Financiero. Revise la configuración de soportes financieros.";
+            }
         }
 
         public class AprobarPagoConFacturaVM

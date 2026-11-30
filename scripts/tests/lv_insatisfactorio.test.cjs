@@ -1,0 +1,10 @@
+const assert = require('node:assert/strict');
+const validator = require('../../CapaPresentacion/Scripts/aocr-lv-eae-validacion.js');
+const opciones = { cumplimientos: ['SATISFACTORIO', 'NO_SATISFACTORIO', 'NO_APLICABLE'], implementaciones: ['IMPLEMENTADO', 'NO_IMPLEMENTADO', 'NO_APLICABLE'] };
+const item = { codigo: '129-1-01', pregunta: '129-1', cumplimiento: 'NO_SATISFACTORIO', implementacion: 'NO_IMPLEMENTADO', comentarios: 'Falta evidencia del requisito.' };
+assert.equal(validator.evaluar([item], [], opciones).esValida, true);
+const incompleta = validator.evaluar([{ ...item, comentarios: '' }], [], opciones);
+assert.equal(incompleta.esValida, false);
+assert.match(incompleta.message, /129-1-01/);
+assert.match(incompleta.message, /observación/);
+console.log('Correcto: insatisfactorio completo permitido; pendientes identificados.');

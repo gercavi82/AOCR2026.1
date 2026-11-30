@@ -37,7 +37,11 @@
         return {
             esValida: esValida, cantidadPendientes: pendientes.length, pendientes: pendientes, erroresCabecera: erroresCabecera,
             message: esValida ? 'Todos los elementos obligatorios están completos.'
-                : pendientes.length + ' ítem(s) incompleto(s). No puede completar, finalizar ni firmar la LV. ' + erroresCabecera.join(' ')
+                : pendientes.length + ' ítem(s) incompleto(s). ' + erroresCabecera.join(' ')
+                    + (pendientes.length ? ' Pendientes: ' + pendientes.map(function (p) {
+                        return p.codigo + ': ' + p.errores.join(' ');
+                    }).join(' | ') : '')
+                    + ' Un resultado insatisfactorio permite finalizar si la evaluación está completa y tiene las observaciones requeridas.'
         };
     }
     function evaluarFormulario(form) {

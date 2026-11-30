@@ -163,6 +163,7 @@
     <Compile Include="Helpers\FileHelper.cs" />
     <Compile Include="Helpers\FinancialOrderStateHelper.cs" />
     <Compile Include="Helpers\OrdenRecaudacionOperativaHelper.cs" />
+    <Compile Include="Helpers\SituacionTramiteDashboardHelper.cs" />
     <Compile Include="Helpers\FileStorageHelper.cs" />
     <Compile Include="Helpers\PasswordHelper.cs" />
     <Compile Include="Helpers\PdfBrandingHelper.cs" />

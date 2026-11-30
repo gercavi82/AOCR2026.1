@@ -547,6 +547,15 @@
                                 }
                             </div>
                             <div class="card-body">
+                                @foreach (var soporte in (ViewBag.SoportesFinanciero as IEnumerable<CapaDatos.DAOs.SoporteFinancieroRegistro>
+                                    ?? Enumerable.Empty<CapaDatos.DAOs.SoporteFinancieroRegistro>()))
+                                {
+                                    <div class="mb-2">
+                                        <a href="@Url.Action("DescargarSoporteFinanciero", new { id = orden.Id, soporteId = soporte.Id })">
+                                            <i class="fas fa-download me-1"></i>@(soporte.Tipo == "FACTURA" ? "Factura de Financiero" : "Comprobante DE de Financiero")
+                                        </a>
+                                    </div>
+                                }
                                 @if (documentos.Any())
                                 {
                                     <div class="aocr-documents-grid">

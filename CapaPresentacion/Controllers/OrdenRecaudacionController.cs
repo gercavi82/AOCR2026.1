@@ -1546,6 +1546,7 @@ namespace CapaPresentacion.Controllers
             }
 
             var panelSolicitudInspeccion = BuildSolicitudInspeccionPanelViewModel(orden, idUsuario, out var documentos);
+            ViewBag.SoportesFinanciero = new SoporteFinancieroDAO().Listar(id);
 
             // Cargar lista de bancos desde P9
             ViewBag.ListaBancoPago = ToSelectList("OPCBAN");
@@ -3254,6 +3255,22 @@ namespace CapaPresentacion.Controllers
                 TempData["ErrorMessage"] = "Error al generar el PDF.";
                 return RedirectToAction("Detalles", new { id });
             }
+        }
+
+        [HttpGet]
+        [AocrAuthorize(Modulo = "OrdenRecaudacion", Accion = "Descargar", CodigoOrdenParameter = "id")]
+        public ActionResult DescargarSoporteFinanciero(int id, long soporteId)
+        {
+            var usuarioId = GetUserId();
+            if (usuarioId <= 0) return RedirectToAction("Login", "Account");
+            var orden = _dao.ObtenerOrdenPorIdModel(id);
+            var financiero = User != null && (User.IsInRole("Financiero") || User.IsInRole("CoordinadorFinanciero") || User.IsInRole("Administrador"));
+            if (orden == null || (!financiero && orden.CodigoUsuario != usuarioId)) return HttpNotFound();
+            var soporte = new SoporteFinancieroDAO().Listar(id).FirstOrDefault(s => s.Id == soporteId);
+            if (soporte == null) return HttpNotFound();
+            var ruta = CapaNegocio.Helpers.FileStorageHelper.ResolvePhysicalPath(soporte.Ruta);
+            if (string.IsNullOrWhiteSpace(ruta) || !System.IO.File.Exists(ruta)) return HttpNotFound();
+            return File(ruta, MimeMapping.GetMimeMapping(soporte.Nombre), soporte.Nombre);
         }
 
         [HttpGet]

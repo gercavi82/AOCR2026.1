@@ -283,6 +283,7 @@
     <Compile Include="DAOs\InspectorAS400DAO.cs" />
     <Compile Include="DAOs\InspectorMirrorPGDAO.cs" />
     <Compile Include="DAOs\OrdenRecaudacionDAO.cs" />
+    <Compile Include="DAOs\SoporteFinancieroDAO.cs" />
     <Compile Include="DAOs\ControlFR3DAO.cs" />
     <Compile Include="DAOs\SolicitudAOCRDAO.cs" />
     <Compile Include="DAOs\SolicitudDAO.cs" />

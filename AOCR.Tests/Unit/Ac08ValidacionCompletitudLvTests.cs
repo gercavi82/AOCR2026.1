@@ -157,6 +157,16 @@ namespace AOCR.Tests.Unit
         }
 
         [TestMethod]
+        public void ResultadoInsatisfactorioCompletoConObservacion_PermiteFinalizar()
+        {
+            var lv = CrearLvValidaCompleta();
+            lv.Items[0].EstadoCumplimiento = "NO_SATISFACTORIO";
+            lv.Items[0].EstadoImplementacion = "NO_IMPLEMENTADO";
+            lv.Items[0].PruebasNotasComentarios = "Se constató incumplimiento del requisito.";
+            Assert.IsTrue(ValidadorListaVerificacion.Evaluar(lv).EsValida);
+        }
+
+        [TestMethod]
         public void Test08_ItemNoImplementado_SinComentario_NoEsCompleto()
         {
             var lv = CrearLvValidaCompleta();

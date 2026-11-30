@@ -1077,7 +1077,7 @@
                 <h5 class="modal-title">Aprobar Orden de Recaudación</h5>
                 <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Cerrar"></button>
             </div>
-            <form id="formAprobarPagoFactura" method="post">
+            <form id="formAprobarPagoFactura" method="post" enctype="multipart/form-data">
                 @Html.AntiForgeryToken()
                 <input type="hidden" id="factura_orden_id" name="ordenId" />
                 <div class="modal-body">
@@ -1091,10 +1091,14 @@
                     </div>
 
                     <div id="facturaModalAlert" class="alert d-none" role="alert"></div>
+                    <label class="form-label" for="facturaFinanciero">Factura emitida por Financiero</label>
+                    <input class="form-control mb-3" type="file" id="facturaFinanciero" name="facturaFinanciero" accept=".pdf,.jpg,.jpeg,.png" required />
+                    <label class="form-label" for="comprobanteDeFinanciero">Comprobante DE emitido por Financiero</label>
+                    <input class="form-control mb-3" type="file" id="comprobanteDeFinanciero" name="comprobanteDeFinanciero" accept=".pdf,.jpg,.jpeg,.png" required />
 
                     <div class="alert alert-info py-2" role="alert">
                         <i class="fas fa-info-circle me-1"></i>
-                        Se aprobará la orden de recaudación y se emitirá la factura correspondiente solo después de validar el comprobante de pago.
+                        Financiero debe cargar ambos documentos y validar el respaldo del RT antes de aprobar y habilitar la continuación del trámite.
                     </div>
                 </div>
                 <div class="modal-footer">
@@ -1455,17 +1459,15 @@
         }
 
         var actionUrl = '@Url.Action("AprobarYEnviarAS400", "Financiero")';
-        var body = buildFormBody({
-            ordenId: ordenId,
-            id: ordenId,
-            __RequestVerificationToken: csrfToken
-        });
+        var body = new FormData(form);
+        var uploadHeaders = buildAjaxHeaders(csrfToken);
+        delete uploadHeaders['Content-Type'];
 
         fetch(actionUrl, {
             method: 'POST',
             body: body,
             credentials: 'same-origin',
-            headers: buildAjaxHeaders(csrfToken)
+            headers: uploadHeaders
         })
         .then(function (response) {
             return response.text().then(function (text) {

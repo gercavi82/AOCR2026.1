@@ -70,6 +70,8 @@ namespace CapaPresentacion.Models
 
     public class DashboardGestionIntegralItemViewModel
     {
+        public string SituacionTramite { get; set; }
+        public string UsuarioActual { get; set; }
         public int CodigoSolicitud { get; set; }
         public int? CodigoInspeccion { get; set; }
         public string NumeroSolicitud { get; set; }

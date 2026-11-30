@@ -173,7 +173,7 @@
         : (EstadosInspeccion.EsEstadoBloqueCoordinacionJefatura(estadoActualNormalizado)
             ? "El trámite se encuentra en etapa de verificación por Dirección / Jefatura. Aún no existen acciones disponibles para el Inspector."
             : "No existen acciones operativas disponibles para el Inspector en la etapa actual del trámite.");
-    var puedePlanificar = estadoRevisionDocumental.DocumentacionAprobada
+    var puedePlanificar = (ViewBag.RevisionDocumentalGuardadaParaPlanificar as bool? ?? false)
         && (esAdministrador || esInspector || usuarioTieneRol("CoordinadorInspecciones"));
     var puedeSubirInforme = (User.IsInRole("Inspector") || User.IsInRole("Administrador")) && !inspectorDebeRevisarDocumentos;
     var puedeSolicitarViaticos = ((esInspector || esAdministrador) && !inspectorDebeRevisarDocumentos)

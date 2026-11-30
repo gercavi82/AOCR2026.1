@@ -1,5 +1,7 @@
 using System;
 using System.Globalization;
+using System.Collections.Generic;
+using System.Linq;
 using CapaDatos.Constants;
 using CapaDatos.DAOs;
 using CapaDatos.Services;
@@ -25,6 +27,11 @@ namespace CapaNegocio.Services
     /// </summary>
     public sealed class FinancieroAprobacionPagoOrchestrator
     {
+        public static bool SoportesFinancierosCompletos(IEnumerable<string> tipos)
+        {
+            var presentes = new HashSet<string>(tipos ?? Enumerable.Empty<string>(), StringComparer.OrdinalIgnoreCase);
+            return presentes.Contains("FACTURA") && presentes.Contains("COMPROBANTE_DE");
+        }
         private readonly string _connectionString;
         private readonly ILoggingService _logger;
         private readonly ComprobanteService _comprobanteService = new ComprobanteService();
@@ -137,6 +144,15 @@ namespace CapaNegocio.Services
                             result.Idempotente = true;
                             result.SolicitudId = orden.CodigoSolicitud;
                             result.NumeroSolicitud = ObtenerNumeroSolicitud(cn, orden.CodigoSolicitud);
+                            return result;
+                        }
+
+                        var soportes = new SoporteFinancieroDAO().Listar(ordenId);
+                        if (!SoportesFinancierosCompletos(soportes
+                            .Where(s => System.IO.File.Exists(FileStorageHelper.ResolvePhysicalPath(s.Ruta)))
+                            .Select(s => s.Tipo)))
+                        {
+                            result.Error = "Financiero debe cargar la factura y el comprobante DE antes de aprobar. El respaldo del RT no reemplaza estos documentos.";
                             return result;
                         }
 
