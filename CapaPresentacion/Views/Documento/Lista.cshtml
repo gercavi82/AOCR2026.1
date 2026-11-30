@@ -1468,6 +1468,15 @@
     var mostrarAvisoRevisionDocumental = ViewBag.MostrarAvisoRevisionDocumental as bool? ?? false;
     var urlRevisionDocumentalActiva = (ViewBag.UrlRevisionDocumentalActiva as string) ?? string.Empty;
 }
+@if (puedeRevisarDocumentos && !string.IsNullOrWhiteSpace(urlGuardarRevisionDocumental))
+{
+    <div class="alert alert-info d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+        <span>Después de revisar todos los documentos, finalice la revisión para enviar el expediente a Coordinación.</span>
+        <a class="btn btn-success" href="#cierreRevisionDocumental">
+            <i class="fas fa-paper-plane me-1"></i> Finalizar revisión y enviar a Coordinación
+        </a>
+    </div>
+}
 @if (mostrarAvisoRevisionDocumental && !string.IsNullOrWhiteSpace(urlRevisionDocumentalActiva))
 {
     <div class="alert alert-warning border mb-3">
@@ -1944,8 +1953,8 @@
         </div>
         @if (puedeRevisarDocumentos && !string.IsNullOrWhiteSpace(urlGuardarRevisionDocumental))
         {
-            <div class="p-3 border-top bg-light aocr-review-footer">
-                @if (codigoInspeccion.HasValue)
+            <div class="p-3 border-top bg-light aocr-review-footer" id="cierreRevisionDocumental">
+                @if (codigoInspeccion.HasValue && (ViewBag.DocumentacionAceptadaParaPlanificar as bool? ?? false))
                 {
                     <p>Antes de finalizar la aceptación, coordine por email con el RT las fechas de cada estación.</p>
                     <a class="btn btn-outline-primary mb-3" href="@Url.Action("Planificacion", "Inspeccion", new { id = codigoInspeccion.Value })">Registrar fechas acordadas por estación</a>
@@ -1976,7 +1985,7 @@
                             <i class="fas fa-save me-1"></i> Guardar revisión documental
                         </button>
                         <button type="button" class="btn btn-success btn-lg w-100 w-lg-auto" id="btnFinalizarRevisionDocumental">
-                            <i class="fas fa-paper-plane me-1"></i> Finalizar revisi&oacute;n documental
+                            <i class="fas fa-paper-plane me-1"></i> Finalizar revisión y enviar a Coordinación
                         </button>
                     </form>
                 </div>

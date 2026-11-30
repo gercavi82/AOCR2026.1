@@ -177,6 +177,8 @@ namespace CapaPresentacion.Controllers
                 ViewBag.SolicitudId = solicitudId;
                 ViewBag.CodigoInspeccion = inspeccionVinculada != null ? (int?)inspeccionVinculada.CodigoInspeccion : null;
                 ViewBag.PuedeRevisarDocumentos = puedeRevisar;
+                ViewBag.DocumentacionAceptadaParaPlanificar =
+                    new RevisionDocumentalService().PuedeRegistrarPlanificacionDocumental(solicitudId);
                 ViewBag.PuedeReabrirDocumentos = puedeReabrir;
                 ViewBag.ModoDocumentos = esModoRevisionDocumental ? "revision" : "ver";
                 ViewBag.EsFaseInspectorDocumental = _solicitudAocrInfraBL.RequiereDecisionDocumentalInspector(solicitudId);

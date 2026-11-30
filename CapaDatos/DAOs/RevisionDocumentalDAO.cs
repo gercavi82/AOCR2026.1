@@ -16,6 +16,30 @@ namespace CapaDatos.DAOs
         private string ConnectionString =>
             ConfigurationManager.ConnectionStrings["AOCRConnection"].ConnectionString;
 
+        public bool TieneGuardadoFaseDocumentalVigente(int codigoSolicitud)
+        {
+            if (codigoSolicitud <= 0) return false;
+            using (var cn = new NpgsqlConnection(ConnectionString))
+            {
+                cn.Open();
+                using (var cmd = new NpgsqlCommand(@"
+SELECT EXISTS (
+    SELECT 1 FROM public.aocr_tbhistorial_documental h
+    WHERE h.codigo_solicitud = @solicitud
+      AND h.evento IN ('REVISION_DOCUMENTAL_GUARDADA_PARCIAL',
+                       'REVISION_DOCUMENTAL_FINALIZADA', 'PENDIENTE_COORDINADOR')
+      AND NOT EXISTS (
+          SELECT 1 FROM public.aocr_tbrevision_documental r
+          WHERE r.codigo_solicitud = @solicitud AND r.fecha_revision > h.fecha_evento
+      )
+);", cn))
+                {
+                    cmd.Parameters.AddWithValue("@solicitud", codigoSolicitud);
+                    return Convert.ToBoolean(cmd.ExecuteScalar());
+                }
+            }
+        }
+
         public bool RegistrarRevision(
             int codigoSolicitud,
             int codigoDocumento,

@@ -177,7 +177,9 @@
                 <!-- 2) CONTROL DOCUMENTAL -->
                 <div class="tab-pane fade @(abrirDocumental ? "show active" : "")" id="rv-pane-ctrl" role="tabpanel" aria-labelledby="rv-tab-ctrl">
                     @Html.Partial("_BandejaControlDocumental", solicitudesControl, new ViewDataDictionary {
-                        { "puedeDecidirRevision", puedeDecidirRevision }
+                        { "puedeDecidirRevision", puedeDecidirRevision },
+                        { "SolicitudesPendientesEnvioInspector", ViewData["SolicitudesPendientesEnvioInspector"] },
+                        { "EstadosDocumentalesSolicitudes", ViewData["EstadosDocumentalesSolicitudes"] }
                     })
                 </div>
 

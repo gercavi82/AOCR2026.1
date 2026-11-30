@@ -173,7 +173,8 @@
         : (EstadosInspeccion.EsEstadoBloqueCoordinacionJefatura(estadoActualNormalizado)
             ? "El trámite se encuentra en etapa de verificación por Dirección / Jefatura. Aún no existen acciones disponibles para el Inspector."
             : "No existen acciones operativas disponibles para el Inspector en la etapa actual del trámite.");
-    var puedePlanificar = esAdministrador || esInspector || usuarioTieneRol("CoordinadorInspecciones");
+    var puedePlanificar = estadoRevisionDocumental.DocumentacionAprobada
+        && (esAdministrador || esInspector || usuarioTieneRol("CoordinadorInspecciones"));
     var puedeSubirInforme = (User.IsInRole("Inspector") || User.IsInRole("Administrador")) && !inspectorDebeRevisarDocumentos;
     var puedeSolicitarViaticos = ((esInspector || esAdministrador) && !inspectorDebeRevisarDocumentos)
         || (!esInspector && !esAdministrador && puedeGestionarCoordinacion);
@@ -257,7 +258,8 @@
     var urlModalInformeTecnico = Model != null && Model.CodigoInspeccion > 0
         ? Url.Action("ModalInformeTecnico", "Inspeccion", new { codigoInspeccion = Model.CodigoInspeccion, estacionId = ViewBag.EstacionSeleccionadaId })
         : string.Empty;
-    var puedeAbrirLvEae = !pendienteCargaDocumentalRt && estadoRevisionDocumental.DocumentacionAprobada;
+    var puedeAbrirLvEae = !pendienteCargaDocumentalRt
+        && (ViewBag.PuedeAbrirFaseOperativaLv as bool? ?? false);
     var mensajeBloqueoLvEae = puedeAbrirLvEae
         ? string.Empty
         : (pendienteCargaDocumentalRt
@@ -2776,6 +2778,14 @@
                         <div class="hero-metric">
                             <span class="hero-metric-label">Solicitud vinculada</span>
                             <span class="hero-metric-value">@numeroSolicitudVisual</span>
+                            @if ((esInspector || esAdministrador) && !string.IsNullOrWhiteSpace(urlRevisionDocumentalSolicitud)
+                                && (string.Equals(estadoActual, "VERIFICACION_SOLICITUD", StringComparison.OrdinalIgnoreCase)
+                                    || string.Equals(estadoActual, "ASIGNADA", StringComparison.OrdinalIgnoreCase)))
+                            {
+                                <a class="btn btn-success mt-2" href="@(urlRevisionDocumentalSolicitud + "#cierreRevisionDocumental")">
+                                    <i class="fas fa-paper-plane me-1"></i> Finalizar revisión y enviar a Coordinación
+                                </a>
+                            }
                         </div>
                         <div class="hero-metric">
                             <span class="hero-metric-label">Estado actual</span>
@@ -2843,7 +2853,7 @@
             <div class="alert alert-warning alert-inline mb-4">@TempData["Warning"]</div>
         }
 
-        @if (usaFlujoListaVerificacionOperacionalEae || puedeAbrirModalInformeTecnico)
+        @if (puedeAbrirLvEae && (usaFlujoListaVerificacionOperacionalEae || puedeAbrirModalInformeTecnico))
         {
             <div class="card section-card soft-card aocr-tecnico-hub mb-4" id="bloqueFlujoTecnicoOperativo">
                 <div class="card-body">

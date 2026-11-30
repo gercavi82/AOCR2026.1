@@ -72,7 +72,9 @@ namespace CapaPresentacion.Models.ViewModels
 
             var roles = authContext != null ? authContext.Roles : new List<string>();
             vm.MostrarAccionesRt = ContieneRol(roles, "Solicitante") || ContieneRol(roles, "Administrador");
-            vm.MostrarAccionesCoordinador = ContieneRol(roles, "Coordinacion") || ContieneRol(roles, "Administrador");
+            vm.MostrarAccionesCoordinador = ContieneRol(roles, "Coordinacion")
+                || ContieneRol(roles, "Coordinador") || ContieneRol(roles, "CoordinadorInspecciones")
+                || ContieneRol(roles, "Administrador");
             vm.MostrarAccionesInspector = ContieneRol(roles, "InspectorTecnico") || ContieneRol(roles, "Administrador");
             vm.MostrarAccionesDireccion = ContieneRol(roles, "DireccionJefaturaTecnica") || ContieneRol(roles, "Administrador");
 

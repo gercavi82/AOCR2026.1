@@ -6,6 +6,10 @@
 @{
     var solicitudes = Model ?? new System.Collections.Generic.List<CapaModelo.SolicitudAOCR>();
     var puedeDecidirRevision = ViewData["puedeDecidirRevision"] is bool && (bool)ViewData["puedeDecidirRevision"];
+    var pendientesEnvio = ViewData["SolicitudesPendientesEnvioInspector"] as System.Collections.Generic.List<CapaModelo.SolicitudAOCR>
+        ?? new System.Collections.Generic.List<CapaModelo.SolicitudAOCR>();
+    var estadosDocumentales = ViewData["EstadosDocumentalesSolicitudes"] as System.Collections.Generic.Dictionary<int, CapaModelo.EstadoRevisionDocumental>
+        ?? new System.Collections.Generic.Dictionary<int, CapaModelo.EstadoRevisionDocumental>();
 }
 
 <div class="rv-pane-header d-flex justify-content-between align-items-center mb-3">
@@ -13,15 +17,52 @@
         <h3 class="rv-pane-title"><i class="fas fa-folder-open text-primary me-2"></i> Aceptación de documentación y Designación de Inspector para inspección solicitada</h3>
         <p class="rv-pane-sub text-muted mb-0">Gestión obligatoria de revisiones finalizadas por inspectores: validación, devolución con comentarios y remisión formal a DIRCAV.</p>
     </div>
-    @Html.Partial("_StatusBadge", null, new ViewDataDictionary { { "Estado", solicitudes.Any() ? "En bandeja" : "Completado" } })
+    @Html.Partial("_StatusBadge", null, new ViewDataDictionary { { "Estado", solicitudes.Any() ? "En bandeja" : "Sin expedientes recibidos" } })
 </div>
+
+@if (pendientesEnvio.Any())
+{
+    <div class="alert alert-warning">
+        <h5>Pendientes de envío del Inspector (@pendientesEnvio.Count)</h5>
+        <p>Estos trámites tienen inspector asignado, pero no tienen registrado el cierre y envío de la revisión documental a Coordinación. Aceptar archivos individualmente no completa ese envío.</p>
+        <div class="table-responsive">
+            <table class="table table-sm mb-0">
+                <thead><tr><th>Solicitud</th><th>Compañía</th><th>Inspector</th><th>Estado documental</th><th>Acción</th></tr></thead>
+                <tbody>
+                @foreach (var pendiente in pendientesEnvio)
+                {
+                    CapaModelo.EstadoRevisionDocumental estadoPendiente;
+                    estadosDocumentales.TryGetValue(pendiente.CodigoSolicitud, out estadoPendiente);
+                    <tr>
+                        <td>@pendiente.NumeroSolicitud</td>
+                        <td>@pendiente.NombreOperador</td>
+                        <td>@pendiente.TecnicoResponsableNombre</td>
+                        <td>
+                            @if (estadoPendiente != null && estadoPendiente.DocumentosObservadosDevueltos > 0)
+                            {
+                                <strong class="text-danger">Documentación observada: @estadoPendiente.DocumentosObservadosDevueltos documento(s) devuelto(s). Pendiente de subsanación del RT.</strong>
+                            }
+                            else
+                            {
+                                <span>Revisión sin envío formal a Coordinación.</span>
+                            }
+                        </td>
+                        <td><a class="btn btn-sm btn-outline-primary" href="@Url.Action("Detalle", "SolicitudAOCR", new { id = pendiente.CodigoSolicitud })">Ver expediente</a></td>
+                    </tr>
+                }
+                </tbody>
+            </table>
+        </div>
+        <p class="mt-2 mb-0">El Inspector debe completar la revisión y registrar su envío. Después se habilita la decisión del Coordinador y el envío a DIRCAV.</p>
+    </div>
+}
 
 @if (!solicitudes.Any())
 {
     @Html.Partial("_EmptyState", null, new ViewDataDictionary {
         { "Icon", "fas fa-folder-open" },
-        { "Title", "Sin pendientes en la bandeja documental" },
-        { "Description", "No existen solicitudes pendientes de revisión documental en este momento dentro de la bandeja institucional." }
+        { "Title", "Sin expedientes recibidos para aceptación" },
+        { "Description", "No hay revisiones finalizadas y remitidas por el Inspector pendientes de decisión de Coordinación." }
     })
 }
 else
@@ -50,6 +91,10 @@ else
                     var estadoNorm = CapaDatos.Constants.EstadoSolicitud.Normalizar(item.Estado);
                     var esPendienteCoord = string.Equals(item.Estado, CapaDatos.Constants.AocrEstadosProceso.PendienteCoordinador, StringComparison.OrdinalIgnoreCase)
                                          || string.Equals(item.Estado, CapaDatos.Constants.EstadoSolicitud.AceptacionDocumental, StringComparison.OrdinalIgnoreCase);
+                    CapaModelo.EstadoRevisionDocumental estadoDocumental;
+                    estadosDocumentales.TryGetValue(item.CodigoSolicitud, out estadoDocumental);
+                    var documentosAceptados = estadoDocumental != null && estadoDocumental.DocumentacionAprobada
+                        && estadoDocumental.DocumentosObservadosDevueltos == 0;
                     var modalDevolverId = "modalDevolver_" + item.CodigoSolicitud;
                     var formRemitirId = "formRemitir_" + item.CodigoSolicitud;
 
@@ -116,6 +161,8 @@ else
                                         <i class="fas fa-undo me-1"></i>Devolver
                                     </button>
 
+                                    if (documentosAceptados)
+                                    {
                                     using (Html.BeginForm("RemitirADircav", "CoordinacionJefatura", FormMethod.Post, new { id = formRemitirId, style = "display:inline-block;" }))
                                     {
                                         @Html.AntiForgeryToken()
@@ -124,6 +171,11 @@ else
                                         <button type="button" class="btn btn-success" onclick="if(confirm('¿Está seguro de remitir este expediente documental a DIRCAV?')){ document.getElementById('@formRemitirId').submit(); }" title="Remitir oficialmente a DIRCAV">
                                             <i class="fas fa-paper-plane me-1"></i>Enviar a DIRCAV
                                         </button>
+                                    }
+                                    }
+                                    else
+                                    {
+                                        <span class="text-danger">Envío a DIRCAV bloqueado: revisión o subsanación documental pendiente.</span>
                                     }
                                 }
                             </div>

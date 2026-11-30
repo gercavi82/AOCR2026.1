@@ -17,6 +17,11 @@
         .ToList();
 }
 
+@if (TempData["NotificacionMensaje"] != null)
+{
+    <div class="alert alert-warning" role="alert">@TempData["NotificacionMensaje"]</div>
+}
+
 <style>
     .subsanar-container { max-width: 980px; margin: 0 auto; }
     .obs-card { border-left: 4px solid #ffc107 !important; }
@@ -402,6 +407,23 @@
                 cancelButtonText: 'Cancelar'
             }).then(function (result) {
                 if (result.isConfirmed) {
+                    var adjuntosListos = true;
+                    $('.doc-file-input').each(function () {
+                        if (window.AOCRCumulativeUpload && window.AOCRCumulativeUpload.rebuildFiles) {
+                            window.AOCRCumulativeUpload.rebuildFiles(this);
+                        }
+                        if (!this.files || this.files.length === 0) {
+                            adjuntosListos = false;
+                        }
+                    });
+                    if (!adjuntosListos) {
+                        Swal.fire({
+                            title: 'No se adjuntó el documento',
+                            text: 'Seleccione nuevamente el archivo corregido. La actualización aún no se ha enviado al Inspector.',
+                            icon: 'warning'
+                        });
+                        return;
+                    }
                     Swal.fire({ title: 'Enviando corrección...', allowOutsideClick: false, didOpen: function () { Swal.showLoading(); } });
                     form.submit();
                 }

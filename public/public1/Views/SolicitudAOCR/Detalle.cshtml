@@ -211,18 +211,11 @@
     var puedeFirmarAceptacionDocumental =
         !procesoCerradoOperativamente &&
         !esSolicitudModificacion &&
-        (User.IsInRole("Coordinador") || User.IsInRole("CoordinadorInspecciones") || User.IsInRole("Administrador")) &&
-        (estadoActual == EstadoSolicitud.AceptacionDocumental
-         || string.Equals(Model.Estado, AocrEstadosProceso.DevueltoCoordinador, System.StringComparison.OrdinalIgnoreCase));
-    if (revisionPendienteCoordinador
-        && (User.IsInRole("Coordinador") || User.IsInRole("CoordinadorInspecciones") || User.IsInRole("Coordinacion") || User.IsInRole("Administrador")))
-    {
-        puedeFirmarAceptacionDocumental = true;
-    }
-    if (flujoDetalle != null && flujoDetalle.PuedeAceptarDocumentacion)
-    {
-        puedeFirmarAceptacionDocumental = true;
-    }
+        (permisosRolActivo.EsCoordinadorRol || permisosRolActivo.EsAdministrador) &&
+        revisionPendienteCoordinador &&
+        revisionCoordinador.FechaFinalizacionInspector.HasValue &&
+        (string.Equals(Model.Estado, AocrEstadosProceso.PendienteCoordinador, System.StringComparison.OrdinalIgnoreCase)
+         || estadoActual == EstadoSolicitud.AceptacionDocumental);
     var puedeDescargarAceptacionDocumental =
         !esSolicitudModificacion &&
         (esPropietario || User.IsInRole("Coordinador") || User.IsInRole("CoordinadorInspecciones") || User.IsInRole("Administrador")) &&
@@ -2037,7 +2030,8 @@
         </div>
     }
 
-    @if (puedeFirmarAceptacionDocumental)
+    @if (!procesoCerradoOperativamente && !esSolicitudModificacion
+        && (permisosRolActivo.EsCoordinadorRol || permisosRolActivo.EsAdministrador))
     {
         <div class="card aocr-detail-card aocr-review-card success mb-4" id="revisionFinalCoordinacionCard">
             <div class="card-body p-4">
@@ -2045,7 +2039,23 @@
                     <i class="fas fa-file-signature"></i>
                     <span>Revision final de Coordinacion</span>
                 </div>
-                <p class="text-muted mb-3">El inspector ya acepto la documentacion requerida por la normativa y la solicitud de inspeccion. Coordinacion registra la revision final del expediente y, de ser el caso, enviara el tramite a DCAV para su aceptacion formal.</p>
+                @if (puedeFirmarAceptacionDocumental)
+                {
+                    <p class="text-muted mb-3">El Inspector finalizó y envió la revisión documental. Coordinación revisa el expediente y puede remitirlo a DIRCAV para su aceptación formal.</p>
+                }
+                else
+                {
+                    <div class="alert alert-warning" role="alert">
+                        @if (revisionCoordinador == null || !revisionCoordinador.FechaFinalizacionInspector.HasValue)
+                        {
+                            <span>Pendiente de finalización y envío de la revisión documental por el Inspector. Aceptar los documentos individualmente no completa ese envío.</span>
+                        }
+                        else
+                        {
+                            <span>El trámite no está pendiente de decisión de Coordinación en su estado actual: @Model.Estado.</span>
+                        }
+                    </div>
+                }
                 @if (revisionPendienteCoordinador)
                 {
                     <div class="alert alert-info d-flex flex-column flex-lg-row justify-content-between align-items-lg-center gap-2">
@@ -2063,6 +2073,7 @@
                     }
                 }
                 <form id="frmRevisionFinalCoordinacion" method="post" action="@Url.Action("FirmarAceptacionDocumental", "SolicitudAOCR")">
+                    <fieldset disabled="@(!puedeFirmarAceptacionDocumental)">
                     @Html.AntiForgeryToken()
                     @Html.Hidden("id", Model.CodigoSolicitud)
                     <div class="row g-3 align-items-end">
@@ -2083,6 +2094,7 @@
                             }
                         </div>
                     </div>
+                    </fieldset>
                 </form>
             </div>
         </div>

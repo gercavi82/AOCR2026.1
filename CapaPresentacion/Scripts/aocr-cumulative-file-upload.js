@@ -240,8 +240,7 @@
         renderFileList(input);
         updateFileSummary(input);
 
-        // Limpiar el input para que pueda seleccionar los mismos archivos nuevamente
-        input.value = '';
+        // Conservar input.files: limpiar value también elimina los adjuntos del envío.
     }
 
     /**

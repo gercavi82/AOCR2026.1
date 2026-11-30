@@ -4884,7 +4884,18 @@ namespace CapaPresentacion.Controllers
         [Authorize(Roles = "Solicitante,Operador,RepresentanteTecnico,RepresentanteLegal,RT,Administrador")]
         public ActionResult EnviarSubsanacionAlInspector(int codigoSolicitud, string comentario)
         {
-            return SubsanarPost(codigoSolicitud, comentario);
+            LogBL.RegistrarInfo("[SUBSANACION_RT][ENTRADA] SolicitudId=" + codigoSolicitud
+                + "; ArchivosRecibidos=" + Request.Files.Count
+                + "; ArchivosConContenido=" + Enumerable.Range(0, Request.Files.Count)
+                    .Count(i => Request.Files[i] != null && Request.Files[i].ContentLength > 0),
+                "SolicitudAOCRController");
+            var resultado = SubsanarPost(codigoSolicitud, comentario);
+            LogBL.RegistrarInfo("[SUBSANACION_RT][RESULTADO] SolicitudId=" + codigoSolicitud
+                + "; Tipo=" + Convert.ToString(TempData.Peek("NotificacionTipo"))
+                + "; Mensaje=" + Convert.ToString(TempData.Peek("NotificacionMensaje"))
+                + "; Respuesta=" + resultado.GetType().Name,
+                "SolicitudAOCRController");
+            return resultado;
         }
 
         [HttpPost]

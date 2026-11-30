@@ -925,6 +925,8 @@ namespace CapaPresentacion.Controllers
             CerrarRevisionDocumentalAutomaticamenteSiCorresponde(inspeccion);
             inspeccion = _inspeccionDAO.ObtenerPorId(codigoInspeccion) ?? inspeccion;
             ViewBag.EstadoRevisionDocumental = ObtenerEstadoRevisionDocumentalSeguro(inspeccion.CodigoSolicitud);
+            ViewBag.RevisionDocumentalGuardadaParaPlanificar = _revisionDocumentalService.PuedeRegistrarPlanificacionDocumental(inspeccion.CodigoSolicitud);
+            ViewBag.PuedeAbrirFaseOperativaLv = _revisionDocumentalService.PuedeInspectorAbrirFaseOperativaLv(inspeccion, solicitudDetalle);
             try
             {
                 ViewBag.PendienteCargaDocumentalRt = new AocrPostPagoWorkflowService()
@@ -4925,6 +4927,9 @@ namespace CapaPresentacion.Controllers
             if (!PuedeAccederInspeccion(inspeccion))
                 return new HttpStatusCodeResult(403, "No autorizado para planificar esta inspección.");
 
+            if (!_revisionDocumentalService.PuedeRegistrarPlanificacionDocumental(inspeccion.CodigoSolicitud))
+                return new HttpStatusCodeResult(409, "Debe guardar la revisión documental con todos los documentos vigentes aceptados antes de registrar las fechas por estación.");
+
             CargarNumerosVisiblesInspeccion(inspeccion);
 
             var estacionService = new CapaNegocio.Services.SolicitudEstacionService();
@@ -4973,6 +4978,9 @@ namespace CapaPresentacion.Controllers
 
             if (!PuedeAccederInspeccion(inspeccion))
                 return new HttpStatusCodeResult(403, "No autorizado para planificar esta inspección.");
+
+            if (!_revisionDocumentalService.PuedeRegistrarPlanificacionDocumental(inspeccion.CodigoSolicitud))
+                return new HttpStatusCodeResult(409, "Debe guardar la revisión documental con todos los documentos vigentes aceptados antes de registrar las fechas por estación.");
 
             inspeccion.FechaProgramada = fechaInspeccion ?? inspeccion.FechaProgramada;
             inspeccion.HoraProgramada = horaInicio ?? inspeccion.HoraProgramada;

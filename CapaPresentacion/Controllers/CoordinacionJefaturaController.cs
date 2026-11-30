@@ -274,6 +274,9 @@ namespace CapaPresentacion.Controllers
                 var estadoDocumental = string.IsNullOrWhiteSpace(documento != null ? documento.EstadoDocumento : null)
                     ? (solicitudPendienteAsignacion != null ? "EN_REVISION" : "PENDIENTE")
                     : documento.EstadoDocumento;
+                var revisionDocumental = new RevisionDocumentalService().ObtenerEstadoFaseDocumental(codigoSolicitud);
+                if (revisionDocumental.DocumentosObservadosDevueltos > 0)
+                    estadoDocumental = "OBSERVADO";
                 var estadoInspeccion = string.IsNullOrWhiteSpace(inspeccion != null ? inspeccion.EstadoVisual : null) ? "NO_ASIGNADO" : inspeccion.EstadoVisual;
                 var inspector = FirstNonEmpty(
                     inspeccion != null ? inspeccion.InspectorAsignado : null,
@@ -691,6 +694,18 @@ namespace CapaPresentacion.Controllers
         {
             var solicitudes = _solicitudDao.ObtenerTodos() ?? new List<SolicitudAOCR>();
             var inspecciones = _inspeccionDao.ListarTodas() ?? new List<Inspeccion>();
+
+            var revisionCoordinadorDao = new RevisionDocumentalCoordinadorDAO();
+            var revisionDocumentalService = new RevisionDocumentalService();
+            ViewData["EstadosDocumentalesSolicitudes"] = solicitudes.ToDictionary(
+                s => s.CodigoSolicitud,
+                s => revisionDocumentalService.ObtenerEstadoFaseDocumental(s.CodigoSolicitud));
+            ViewData["SolicitudesPendientesEnvioInspector"] = solicitudes
+                .Where(s => s.CodigoTecnico.GetValueOrDefault() > 0
+                    && (EstadoSolicitud.Normalizar(s.Estado) == EstadoSolicitud.EnRevision
+                        || EstadoSolicitud.Normalizar(s.Estado) == EstadoSolicitud.EnInspeccion)
+                    && revisionCoordinadorDao.ObtenerPorSolicitud(s.CodigoSolicitud) == null)
+                .OrderByDescending(s => s.CodigoSolicitud).ToList();
 
             var model = new CoordinacionJefaturaRevisionViewModel
             {

@@ -292,6 +292,12 @@ namespace CapaNegocio.Services
             return null;
         }
 
+        public bool PuedeRegistrarPlanificacionDocumental(int codigoSolicitud)
+        {
+            return EstaFaseDocumentalAprobada(codigoSolicitud)
+                && new RevisionDocumentalDAO().TieneGuardadoFaseDocumentalVigente(codigoSolicitud);
+        }
+
         public bool EstaFaseDocumentalAprobada(int codigoSolicitud)
         {
             var estado = ObtenerEstadoFaseDocumental(codigoSolicitud);
