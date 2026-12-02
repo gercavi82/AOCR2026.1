@@ -322,13 +322,86 @@
     <div class="rd-flow" aria-label="Cronología del flujo AOCR">
         <span class="rd-flow__step"><i class="fas fa-money-check-dollar"></i> Pago aprobado</span>
         <span class="rd-flow__step"><i class="fas fa-folder-open"></i> Carga documental RT</span>
-        <span class="rd-flow__step is-current"><i class="fas fa-file-circle-check"></i> Bandeja documental</span>
-        <span class="rd-flow__step"><i class="fas fa-thumbs-up"></i> Documentación aprobada</span>
+        @if (bandeja.EsBandejaAceptados)
+        {
+            <a class="rd-flow__step" href="@Url.Action("Index", "RevisionDocumental", new { bandeja = "pendientes" })"><i class="fas fa-file-circle-check"></i> Bandeja documental</a>
+        }
+        else
+        {
+            <span class="rd-flow__step is-current"><i class="fas fa-file-circle-check"></i> Bandeja documental</span>
+        }
+        @if (bandeja.MostrarAccesoAceptados)
+        {
+            <a class="rd-flow__step @(bandeja.EsBandejaAceptados ? "is-current" : "")" href="@Url.Action("Index", "RevisionDocumental", new { bandeja = "aceptados" })"
+               aria-current="@(bandeja.EsBandejaAceptados ? "page" : null)"><i class="fas fa-thumbs-up"></i> Documentación aceptada</a>
+        }
+        else
+        {
+            <span class="rd-flow__step"><i class="fas fa-thumbs-up"></i> Documentación aprobada</span>
+        }
         <span class="rd-flow__step"><i class="fas fa-plane"></i> Inspección</span>
-        <span class="rd-flow__step"><i class="fas fa-list-check"></i> LV/EAE</span>
+        @if (bandeja.MostrarAccesoAceptados)
+        {
+            <a class="rd-flow__step" href="@Url.Action("Index", "Inspeccion")" title="Abra la LV/EAE desde Mis inspecciones"><i class="fas fa-list-check"></i> LV/EAE</a>
+        }
+        else
+        {
+            <span class="rd-flow__step"><i class="fas fa-list-check"></i> LV/EAE</span>
+        }
         <span class="rd-flow__step"><i class="fas fa-file-signature"></i> Informe Técnico</span>
     </div>
 
+    @if (bandeja.EsBandejaAceptados)
+    {
+        <section class="rd-card" aria-labelledby="rdAceptadosTitle">
+            <div class="rd-card__header">
+                <div>
+                    <h3 id="rdAceptadosTitle" class="rd-card__title">Documentación aceptada</h3>
+                    <p class="rd-card__sub">Consulte los documentos vigentes que aceptó en cada expediente.</p>
+                </div>
+            </div>
+            @if (solicitudes.Any())
+            {
+                <div class="rd-table-wrap">
+                    <table class="rd-table">
+                        <thead>
+                            <tr>
+                                <th>Número de solicitud</th>
+                                <th>Operadora / compañía</th>
+                                <th>Documentos aceptados</th>
+                                <th class="text-end">Acción</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @foreach (var item in solicitudes)
+                            {
+                                <tr>
+                                    <td data-column-label="Solicitud"><span class="rd-table__main">@item.NumeroSolicitud</span></td>
+                                    <td data-column-label="Operadora / compañía">@item.Operadora</td>
+                                    <td data-column-label="Documentos aceptados">@item.DocumentosAceptados</td>
+                                    <td data-column-label="Acción">
+                                        <div class="rd-actions">
+                                            <a class="btn btn-outline-primary btn-sm" href="@Url.Action("Lista", "Documento", new { solicitudId = item.CodigoSolicitud, modo = "aceptados" })">
+                                                <i class="fas fa-folder-open"></i> Ver documentos aceptados
+                                            </a>
+                                        </div>
+                                    </td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                </div>
+            }
+            else
+            {
+                <div class="rd-empty">
+                    <p class="mb-0">No hay documentos vigentes aceptados por usted en los expedientes a los que tiene acceso.</p>
+                </div>
+            }
+        </section>
+    }
+    else
+    {
     <div class="rd-metrics" aria-label="Indicadores documentales del inspector">
         <article class="rd-metric">
             <span class="rd-metric__label">Solicitudes pendientes</span>
@@ -471,4 +544,5 @@
             </div>
         }
     </section>
+    }
 </div>

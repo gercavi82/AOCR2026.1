@@ -1,13 +1,44 @@
 @model System.Collections.Generic.List<CapaModelo.SolicitudAOCR>
-@{ ViewBag.Title="Documentos finales por revisar"; Layout="~/Views/Shared/_LayoutAOCR.cshtml"; }
+@using CapaDatos.Constants
+@using System.Collections.Generic
+@{
+    ViewBag.Title = "CL y AOCR por revisar";
+    Layout = "~/Views/Shared/_LayoutAOCR.cshtml";
+    var estadosPaquetes = ViewBag.EstadosPaquetes as Dictionary<int, string> ?? new Dictionary<int, string>();
+}
 <div class="container-fluid py-3">
-    <h1>Revisión del Coordinador</h1>
+    <h1>CL y AOCR por revisar</h1>
     <p>Revise las LV, informes firmados y documentos CL y AOCR antes de remitir el paquete a DCAV.</p>
-    @if(Model.Count==0) { <div class="alert alert-info">No hay paquetes pendientes de revisión.</div> }
+    @if (Model.Count == 0)
+    {
+        <div class="alert alert-info">No hay paquetes recibidos del Inspector para remitir a DCAV.</div>
+    }
     @foreach(var s in Model) {
         <div class="card mb-3"><div class="card-body">
             <strong>@s.NumeroSolicitud</strong> <span>@s.RazonSocial</span>
-            <a class="btn btn-primary" href="@Url.Action("Index",new{solicitudId=s.CodigoSolicitud})">Revisar CL y AOCR</a>
+            <a class="btn btn-primary" href="@Url.Action("Index",new{solicitudId=s.CodigoSolicitud})">Revisar paquete recibido</a>
         </div></div>
     }
+    <section class="card mt-4">
+        <div class="card-header"><h2 class="h5 mb-0">LV e informes técnicos firmados</h2></div>
+        <div class="card-body">
+            @{ var expedientesTecnicos = ViewBag.ExpedientesDocumentosTecnicos as System.Collections.Generic.List<CapaModelo.SolicitudAOCR>
+                ?? new System.Collections.Generic.List<CapaModelo.SolicitudAOCR>(); }
+            @if (expedientesTecnicos.Count == 0)
+            {
+                <div class="alert alert-info">No hay LV ni informes firmados disponibles.</div>
+            }
+            @foreach (var expediente in expedientesTecnicos)
+            {
+                string estadoPaquete;
+                estadosPaquetes.TryGetValue(expediente.CodigoSolicitud, out estadoPaquete);
+                <h3 class="h6">@expediente.NumeroSolicitud &middot; @expediente.RazonSocial</h3>
+                if (estadoPaquete == AocrEstadosProceso.DocumentosFinalesPorGenerar)
+                {
+                    <p class="text-muted mb-2"><strong>Pendiente de envío del Inspector.</strong> La remisión a DCAV se habilita al recibir el paquete.</p>
+                }
+                @Html.Action("DocumentosRevisionExpediente", "Dircav", new { solicitudId = expediente.CodigoSolicitud })
+            }
+        </div>
+    </section>
 </div>

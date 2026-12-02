@@ -53,8 +53,20 @@ namespace CapaPresentacion.Controllers
             _correoService = new SolicitudAocrCorreoService();
         }
 
-        public ActionResult Index()
+        public ActionResult Index(string bandeja = null)
         {
+            var esInspector = AocrRolesInstitucionales.EsInspector(ObtenerRolActivo());
+            if (string.Equals(bandeja, "aceptados", StringComparison.OrdinalIgnoreCase))
+            {
+                if (!esInspector) return new HttpStatusCodeResult(HttpStatusCode.Forbidden);
+                return View("~/Views/RevisionDocumental/Index.cshtml", new RevisionDocumentalIndexViewModel
+                {
+                    MostrarAccesoAceptados = true,
+                    EsBandejaAceptados = true,
+                    Solicitudes = ObtenerSolicitudesConDocumentosAceptados(ObtenerIdUsuarioActual())
+                });
+            }
+
             var solicitudes = new List<RevisionDocumentalSolicitudRowViewModel>();
             var contextoInspector = ConstruirContextoInspectorActual();
             var itemsBandeja = EsAdmin()
@@ -111,6 +123,7 @@ namespace CapaPresentacion.Controllers
 
             var modelo = new RevisionDocumentalIndexViewModel
             {
+                MostrarAccesoAceptados = esInspector,
                 Solicitudes = solicitudes
                     .OrderByDescending(item => item.FechaCargaDocumentos ?? DateTime.MinValue)
                     .ThenByDescending(item => item.CodigoSolicitud)
@@ -124,6 +137,34 @@ namespace CapaPresentacion.Controllers
             };
 
             return View("~/Views/RevisionDocumental/Index.cshtml", modelo);
+        }
+
+        private IList<RevisionDocumentalSolicitudRowViewModel> ObtenerSolicitudesConDocumentosAceptados(int usuarioId)
+        {
+            var filas = new List<RevisionDocumentalSolicitudRowViewModel>();
+            foreach (var solicitudId in new RevisionDocumentalDAO().ObtenerSolicitudesConAceptacionesDeInspector(usuarioId))
+            {
+                var solicitud = _solicitudDao.ObtenerPorId(solicitudId);
+                if (solicitud == null || !AocrPresentacionAuthorizationHelper.EsPermitido(HttpContext, "Documento", "Lista", out _, solicitudId)) continue;
+
+                var revisiones = _solicitudAocrInfraBl.ObtenerUltimosDetallesRevisionPorSolicitud(solicitudId);
+                var aceptados = ObtenerDocumentosVigentes(_documentoBl.ObtenerPorSolicitud(solicitudId))
+                    .Where(doc => RevisionDocumentalDisplayHelper.ShouldIncludeInRevisionDocumental(doc.TipoDocumento)
+                        && revisiones.TryGetValue(doc.CodigoDocumento, out var revision)
+                        && RevisionDocumentalDisplayHelper.FueAceptadoPorInspector(revision, usuarioId))
+                    .ToList();
+                if (aceptados.Count == 0) continue;
+
+                filas.Add(new RevisionDocumentalSolicitudRowViewModel
+                {
+                    CodigoSolicitud = solicitudId,
+                    NumeroSolicitud = string.IsNullOrWhiteSpace(solicitud.NumeroSolicitud) ? "AOCR" + solicitudId : solicitud.NumeroSolicitud.Trim(),
+                    Operadora = ObtenerOperadoraVisible(solicitud),
+                    DocumentosAceptados = aceptados.Count
+                });
+            }
+
+            return filas;
         }
 
         public ActionResult Detalle(int id)

@@ -223,10 +223,10 @@
                 <span class="label-en">Civil Aviation General Directorate</span>
             </td>
             <td style="width:32%;">
-                <span class="label-es">Permiso Operacion CNAC</span>
-                <span class="label-en">CNAC Operation Permit</span>
+                <span class="label-es">Permiso Operacion DGAC</span>
+                <span class="label-en">DGAC Operation Permit</span>
                 <span class="value">@text(Model.PermisoOperacionCNAC)</span>
-                <span class="value">CNAC: @date(Model.DatosDocumentales.PermisoCnacEmision) / @date(Model.DatosDocumentales.PermisoCnacVencimiento)</span>
+                <span class="value">DGAC: @date(Model.DatosDocumentales.PermisoCnacEmision) / @date(Model.DatosDocumentales.PermisoCnacVencimiento)</span>
                 <span class="label-es" style="margin-top:6px;">AOCR #</span>
                 <span class="label-en">AOCR number</span>
                 <span class="value">@text(Model.NumeroAOCR)</span>
@@ -395,7 +395,7 @@
             {
                 <tr>
                     <td>@text(aeronave != null ? aeronave.ModeloTipo : null)</td>
-                    @foreach(var op in Model.DatosDocumentales.Estaciones) { <td>@text(op.Codigo)</td> }
+                    @foreach(var op in Model.DatosDocumentales.Estaciones) { <td>@text(op.AutorizaEquipo(aeronave != null ? aeronave.ModeloTipo : null) ? op.Codigo : "---")</td> }
                 </tr>
             }
         </tbody>

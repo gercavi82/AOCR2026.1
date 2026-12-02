@@ -37,6 +37,49 @@ namespace AOCR.Tests.Unit
         }
 
         [TestMethod]
+        public void Designacion_ElTableroIdentificaLaTareaDeDcavYElRetornoAlInspector()
+        {
+            var pendiente = SituacionTramiteDashboardHelper.Resolver(AocrEstadosProceso.PendienteDircav,
+                true, false, false, EstadoRevisionDocumentalCoordinador.PendienteDcav, null);
+            Assert.AreEqual("DCAV", pendiente.Responsable);
+            Assert.AreEqual("ENVIADO A DCAV", pendiente.Situacion);
+
+            var firmada = SituacionTramiteDashboardHelper.Resolver(AocrEstadosProceso.DesignacionFirmadaDircav,
+                true, true, false, EstadoRevisionDocumentalCoordinador.AceptadaDcav, null);
+            Assert.AreEqual("INSPECTOR", firmada.Responsable);
+            Assert.AreEqual("Inspecciones", firmada.Situacion);
+        }
+
+        [TestMethod]
+        public void EnvioRegistradoEnFlujoCentral_ActualizaSituacionAunqueLaSolicitudSigaEnInspeccion()
+        {
+            foreach (var envio in new[] { AocrEstadosProceso.DocumentosFinalesCoordinador, AocrEstadosProceso.PendienteRevisionFinalCoordinador })
+            {
+                var resultado = SituacionTramiteDashboardHelper.Resolver("En Inspeccion", true, true, false, null, null, envio);
+                Assert.AreEqual(5, resultado.Etapa);
+                Assert.IsTrue(resultado.PendienteRevisionFinalCoordinacion);
+                Assert.AreEqual("COORDINADOR", resultado.Responsable);
+                Assert.AreEqual("Pendiente de revisión final por Coordinación", resultado.Situacion);
+            }
+        }
+
+        [DataTestMethod]
+        [DataRow("En Inspeccion", AocrEstadosProceso.InformeTecnicoFirmadoInspector, 4, "INSPECTOR")]
+        [DataRow("DESIGNACION_FIRMADA_DIRCAV", AocrEstadosProceso.DocumentosFinalesPorGenerar, 5, "INSPECTOR")]
+        [DataRow("En Inspeccion", AocrEstadosProceso.DocumentosFinalesEnFirma, 5, "DCAV")]
+        [DataRow("En Inspeccion", AocrEstadosProceso.DocumentosFinalesDevueltos, 5, "INSPECTOR")]
+        [DataRow("Finalizado", AocrEstadosProceso.DocumentosFinalesCoordinador, 5, "FINALIZADO")]
+        public void SituacionCentral_NoMantieneEnCoordinacionUnExpedienteQueNoLeCorresponde(string estadoSolicitud, string estadoActivo, int etapa, string responsable)
+        {
+            var resultado = SituacionTramiteDashboardHelper.Resolver(estadoSolicitud, true, true, false, null, null, estadoActivo);
+            Assert.AreEqual(etapa, resultado.Etapa);
+            Assert.AreEqual(responsable, resultado.Responsable);
+            Assert.IsFalse(resultado.PendienteRevisionFinalCoordinacion);
+            if (estadoActivo == AocrEstadosProceso.DocumentosFinalesPorGenerar)
+                Assert.AreEqual("Preparación y envío de documentos finales", resultado.Situacion);
+        }
+
+        [TestMethod]
         public void Financiero_ExigeFacturaYDe_RespaldoRtNoLosSustituye()
         {
             Assert.IsFalse(FinancieroAprobacionPagoOrchestrator.SoportesFinancierosCompletos(null));

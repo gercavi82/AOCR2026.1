@@ -325,6 +325,7 @@ namespace CapaPresentacion.Controllers
                 && (informe.FirmadoDirdac
                     || informe.NotificadoRt
                     || string.Equals(estado, AocrEstadosProceso.InformeTecnicoAprobadoDirdac, StringComparison.OrdinalIgnoreCase)
+                    || string.Equals(estado, AocrEstadosProceso.InformeTecnicoAprobadoDcav, StringComparison.OrdinalIgnoreCase)
                     || string.Equals(estado, "APROBADO_DIRECCION", StringComparison.OrdinalIgnoreCase)
                     || string.Equals(estado, "FIRMADO_FINAL", StringComparison.OrdinalIgnoreCase));
         }
@@ -715,10 +716,10 @@ namespace CapaPresentacion.Controllers
                 var inspeccionesNoHabilitadas = 0;
                 _logger.LogInfo("[InspeccionesController] Inspector actual. UserIdSesion=" + ObtenerIdUsuarioActual() + ", CodigoUsuarioSesion=" + (string.IsNullOrWhiteSpace(ObtenerCodigoUsuarioSesion()) ? "N/D" : ObtenerCodigoUsuarioSesion()) + ", IdsFiltro=" + string.Join(",", inspectorIds));
 
-                var inspeccionesAsignadas = inspectorIds
-                    .SelectMany(id => _inspeccionBL.ListarPorInspector(id) ?? new List<Inspeccion>())
-                    .GroupBy(ins => ins.CodigoInspeccion)
-                    .Select(group => group.OrderByDescending(ins => ins.UpdatedAt ?? DateTime.MinValue).First())
+                var contextoBandeja = AocrUserContextService.ToBandejaRoleContext(
+                    AocrUserContextService.FromHttpContext(HttpContext));
+                var inspeccionesAsignadas = new InspectorBandejaService()
+                    .ObtenerInspeccionesAsignadas(contextoBandeja)
                     .ToList();
 
                 if (esBandejaInspector)
@@ -731,7 +732,7 @@ namespace CapaPresentacion.Controllers
                             continue;
                         }
 
-                        var habilitada = _revisionDocumentalService.EstaInspeccionHabilitadaParaEjecucion(inspeccion);
+                        var habilitada = _revisionDocumentalService.PuedeInspectorAbrirFaseOperativaLv(inspeccion);
                         inspeccionesHabilitadasPorId[inspeccion.CodigoInspeccion] = habilitada;
                         if (!habilitada)
                         {
@@ -3157,13 +3158,15 @@ namespace CapaPresentacion.Controllers
                 lista.EstacionId = estacionId;
 
                 var validacionCompletitud = _listaVerificacionService.EvaluarCompletitud(lista);
-                if (!validacionCompletitud.EsValida)
+                if (finalizar && !validacionCompletitud.EsValida)
                 {
                     _logger.LogWarning("[GestionInspeccion] Operación LV/EAE rechazada por validación de completitud. InspeccionId=" + id + ", Mensaje=" + validacionCompletitud.Mensaje);
                     return DevolverPendientesLista(validacionCompletitud);
                 }
 
-                lista.EstadoLista = AocrEstadosListaVerificacion.Completa;
+                lista.EstadoLista = validacionCompletitud.EsValida
+                    ? AocrEstadosListaVerificacion.Completa
+                    : AocrEstadosListaVerificacion.EnProceso;
                 var listaGuardada = _listaVerificacionOperacionalEaeDAO.GuardarBorrador(lista, usuarioId);
                 HidratarListaVerificacionOperacionalEae(listaGuardada, solicitud, inspeccion);
                 _logger.LogInfo("[GestionInspeccion] LV/EAE guardada. InspeccionId=" + id
@@ -4462,7 +4465,7 @@ namespace CapaPresentacion.Controllers
                 return HttpNotFound("Informe técnico no encontrado.");
             }
 
-            return DireccionAprobar(informe.CodigoInspeccion, observacionDireccion);
+            return AprobarInformeInstitucional(informe.CodigoInspeccion, observacionDireccion, informe);
         }
 
         [HttpPost]
@@ -4500,6 +4503,11 @@ namespace CapaPresentacion.Controllers
         [ValidateAntiForgeryToken]
         public ActionResult DireccionAprobar(int id, string observacionDireccion = null)
         {
+            return AprobarInformeInstitucional(id, observacionDireccion);
+        }
+
+        private ActionResult AprobarInformeInstitucional(int id, string observacionDireccion, InspeccionInformeTecnico informeSeleccionado = null)
+        {
             if (id <= 0)
             {
                 return new HttpStatusCodeResult(400, "ID inválido.");
@@ -4511,7 +4519,7 @@ namespace CapaPresentacion.Controllers
                 return HttpNotFound("Inspección no encontrada.");
             }
 
-            var informe = ObtenerInformeEstacionActual(id);
+            var informe = informeSeleccionado ?? ObtenerInformeEstacionActual(id);
             if (informe == null)
             {
                 TempData["Error"] = "No se encontró el informe técnico.";
@@ -4555,6 +4563,22 @@ namespace CapaPresentacion.Controllers
             var usuarioActual = ObtenerUsuarioActual();
             var estadoAnterior = FirstNonEmpty(informe.EstadoInforme, "ENVIADO_A_DIRDAC");
             var observacionAprobacion = string.IsNullOrWhiteSpace(observacionDireccion) ? string.Empty : observacionDireccion.Trim();
+            try
+            {
+                if (new DocumentosFinalesWorkflowDAO().AprobarInformeDePaqueteEnFirma(inspeccion.CodigoSolicitud, id,
+                    informe.CodigoInforme, usuarioId, ObtenerRolActual(), usuarioActual, observacionAprobacion))
+                {
+                    SidebarMenuBuilder.InvalidarContadores(Session);
+                    TempData["FirmaAocrMensaje"] = "Informe de la estación aprobado por DCAV. La firma de CL se habilita cuando estén aprobados todos los informes.";
+                    TempData["FirmaAocrMensajeOk"] = true;
+                    return RedirectToAction("Index", "FirmaAocr", new { solicitudId = inspeccion.CodigoSolicitud });
+                }
+            }
+            catch (InvalidOperationException ex)
+            {
+                TempData["Warning"] = ex.Message;
+                return RedirectToAction("RevisionDireccion", new { codigoInforme = informe.CodigoInforme });
+            }
             ResultadoOperacion resultadoSincronizacionAocr;
 
             using (var scope = new TransactionScope(TransactionScopeOption.Required))
@@ -6077,17 +6101,17 @@ namespace CapaPresentacion.Controllers
                 return null;
             }
 
-            return ConvertirRutaFisicaAUrlArchivo(physicalPath);
+            return ConvertirImagenFisicaADataUri(physicalPath);
         }
 
         private static string ObtenerFuenteBrandingInformeTecnico(string physicalPath, string dataUri)
         {
-            if (!string.IsNullOrWhiteSpace(physicalPath) && System.IO.File.Exists(physicalPath))
+            if (!string.IsNullOrWhiteSpace(dataUri))
             {
-                return ConvertirRutaFisicaAUrlArchivo(physicalPath);
+                return dataUri;
             }
 
-            return dataUri;
+            return ConvertirImagenFisicaADataUri(physicalPath);
         }
 
         private static string ConvertirRutaFisicaAUrlArchivo(string physicalPath)
@@ -6098,6 +6122,24 @@ namespace CapaPresentacion.Controllers
             }
 
             return new Uri(Path.GetFullPath(physicalPath)).AbsoluteUri;
+        }
+
+        private static string ConvertirImagenFisicaADataUri(string physicalPath)
+        {
+            if (string.IsNullOrWhiteSpace(physicalPath) || !System.IO.File.Exists(physicalPath))
+            {
+                return null;
+            }
+
+            var extension = Path.GetExtension(physicalPath);
+            var mediaType = string.Equals(extension, ".jpg", StringComparison.OrdinalIgnoreCase)
+                || string.Equals(extension, ".jpeg", StringComparison.OrdinalIgnoreCase)
+                ? "image/jpeg"
+                : string.Equals(extension, ".gif", StringComparison.OrdinalIgnoreCase)
+                    ? "image/gif"
+                    : "image/png";
+
+            return "data:" + mediaType + ";base64," + Convert.ToBase64String(System.IO.File.ReadAllBytes(physicalPath));
         }
 
         private string GuardarInformeTecnicoPdf(int codigoInspeccion, int version, byte[] pdfBytes)
@@ -7419,7 +7461,7 @@ namespace CapaPresentacion.Controllers
             if (informe != null && informe.FirmadoInspector && !informe.FirmadoDirdac)
             {
                 urlAccion = ConstruirUrlRevisionDireccion(informe.CodigoInforme);
-                etiquetaAccion = "Revisar informe";
+                etiquetaAccion = "Revisar siguiente informe";
             }
 
             return new PendienteRevisionDireccionItemViewModel

@@ -9,26 +9,31 @@ namespace CapaNegocio.Helpers
         public int Etapa { get; set; }
         public string Situacion { get; set; }
         public string Responsable { get; set; }
+        public bool PendienteRevisionFinalCoordinacion { get; set; }
     }
 
     public static class SituacionTramiteDashboardHelper
     {
         public static SituacionTramiteDashboard Resolver(string estadoSolicitud, bool tieneInspector,
-            bool inspeccionHabilitada, bool documentosDevueltos, string estadoRevision, string responsableDocumental)
+            bool inspeccionHabilitada, bool documentosDevueltos, string estadoRevision, string responsableDocumental,
+            string estadoProcesoActivo = null)
         {
-            var estado = EstadoSolicitud.Normalizar(estadoSolicitud);
-            var clave = (estadoSolicitud ?? string.Empty).Trim().ToUpperInvariant().Replace(' ', '_');
+            var claveProceso = ClaveEstado(estadoProcesoActivo);
+            var estadoSolicitudNormalizado = EstadoSolicitud.Normalizar(estadoSolicitud);
+            var solicitudCerrada = estadoSolicitudNormalizado == EstadoSolicitud.Finalizado
+                || estadoSolicitudNormalizado == EstadoSolicitud.AOCR_EmitidoRecibido
+                || estadoSolicitudNormalizado == EstadoSolicitud.Anulada;
+            var estadoActivo = !solicitudCerrada && EsEstadoDeEmision(claveProceso, EstadoSolicitud.Normalizar(estadoProcesoActivo))
+                ? estadoProcesoActivo
+                : estadoSolicitud;
+            var estado = EstadoSolicitud.Normalizar(estadoActivo);
+            var clave = ClaveEstado(estadoActivo);
+            var pendienteRevisionFinalCoordinacion = clave == AocrEstadosProceso.DocumentosFinalesCoordinador
+                || clave == AocrEstadosProceso.PendienteRevisionFinalCoordinador
+                || estado == EstadoSolicitud.EnRevisionCoordinadorFinal;
             int etapa;
             string responsable;
-            if (clave.StartsWith("AOCR_") || clave.StartsWith("DOCUMENTOS_FINALES_")
-                || clave.StartsWith("PAQUETE_") || clave.StartsWith("CONDICIONES_") || clave.StartsWith("CL_")
-                || clave.StartsWith("PENDIENTE_REVISION_FINAL_") || clave.StartsWith("PENDIENTE_FIRMA_AOCR_")
-                || clave.StartsWith("PENDIENTE_FIRMA_CONDICIONES_") || clave.Contains("_FINAL")
-                || clave == AocrEstadosProceso.FirmasCompletas || clave == AocrEstadosProceso.ListoParaEntrega
-                || clave == AocrEstadosProceso.Entregado || clave == AocrEstadosProceso.DocumentosEntregados
-                || clave == AocrEstadosProceso.PendienteGeneracionAocr || clave == AocrEstadosProceso.PendienteGeneracionCyl
-                || clave == AocrEstadosProceso.CylFirmadas || estado == EstadoSolicitud.Finalizado
-                || estado == EstadoSolicitud.EnRevisionCoordinadorFinal)
+            if (EsEstadoDeEmision(clave, estado))
             {
                 etapa = 5;
                 responsable = estado == EstadoSolicitud.Finalizado || estado == EstadoSolicitud.AOCR_EmitidoRecibido
@@ -36,9 +41,9 @@ namespace CapaNegocio.Helpers
                     : clave == AocrEstadosProceso.FirmasCompletas || clave == AocrEstadosProceso.ListoParaEntrega
                         || estado == EstadoSolicitud.AOCR_Legalizado || clave == AocrEstadosProceso.AocrFirmadaDirdac
                         || clave == AocrEstadosProceso.AocrFirmadoDirdac ? "COORDINADOR"
-                    : clave.Contains("DEVUELTO_INSPECTOR") ? "INSPECTOR"
-                    : clave.Contains("COORDINADOR") || estado == EstadoSolicitud.EnRevisionCoordinadorFinal ? "COORDINADOR"
-                    : clave.Contains("DCAV") || clave.Contains("DIRCAV") ? "DCAV"
+                    : clave.Contains("DEVUELTO_INSPECTOR") || clave == AocrEstadosProceso.DocumentosFinalesDevueltos ? "INSPECTOR"
+                    : clave.Contains("COORDINADOR") || pendienteRevisionFinalCoordinacion ? "COORDINADOR"
+                    : clave.Contains("DCAV") || clave.Contains("DIRCAV") || clave == AocrEstadosProceso.DocumentosFinalesEnFirma ? "DCAV"
                     : clave.Contains("DIRDAC") || estado == EstadoSolicitud.AOCR_Validado ? "DIRDAC"
                     : estado == EstadoSolicitud.AOCR_EnRevision ? "DIRECCION" : "INSPECTOR";
             }
@@ -50,7 +55,8 @@ namespace CapaNegocio.Helpers
             else if (inspeccionHabilitada)
             {
                 etapa = 4;
-                responsable = clave.Contains("COORDINADOR") ? "COORDINADOR"
+                responsable = clave == AocrEstadosProceso.DesignacionFirmadaDircav ? "INSPECTOR"
+                    : clave.Contains("COORDINADOR") ? "COORDINADOR"
                     : clave.Contains("DIRDAC") ? "DIRDAC"
                     : clave.Contains("DIRCAV") || clave.Contains("DCAV") ? "DCAV" : "INSPECTOR";
             }
@@ -77,12 +83,53 @@ namespace CapaNegocio.Helpers
             return new SituacionTramiteDashboard
             {
                 Etapa = etapa,
-                Situacion = etapa == 1 ? "Gestión de usuario (RT)"
+                PendienteRevisionFinalCoordinacion = pendienteRevisionFinalCoordinacion,
+                Situacion = pendienteRevisionFinalCoordinacion ? "Pendiente de revisión final por Coordinación"
+                    : clave == AocrEstadosProceso.DocumentosFinalesPorGenerar ? "Preparación y envío de documentos finales"
+                    : etapa == 1 ? "Gestión de usuario (RT)"
                     : etapa == 2 ? "Asignación de trámite a Inspector"
-                    : etapa == 3 ? "Aceptación de documentación y designación de Inspector para inspecciones solicitadas"
+                    : etapa == 3 ? DescribirPasoDocumental(clave, estadoRevision, responsable)
                     : etapa == 4 ? "Inspecciones" : "Emisión / Renovación / Modificación AOCR",
                 Responsable = responsable
             };
+        }
+
+        private static string DescribirPasoDocumental(string clave, string estadoRevision, string responsable)
+        {
+            switch (responsable)
+            {
+                case "DCAV":
+                    if (clave == AocrEstadosProceso.PendienteDesignacionDircav)
+                        return "Pendiente de designación de Inspector por DCAV";
+                    if (clave == AocrEstadosProceso.DesignacionPendienteFirmaDircav
+                        || estadoRevision == EstadoRevisionDocumentalCoordinador.AceptadaDcav)
+                        return "Pendiente de firma de la designación por DCAV";
+                    return "ENVIADO A DCAV";
+                case "COORDINADOR":
+                    return "Pendiente de revisión documental por Coordinación";
+                case "RT":
+                    return "Pendiente de subsanación documental por el RT";
+                default:
+                    return "Revisión documental del Inspector";
+            }
+        }
+
+        private static string ClaveEstado(string estado)
+        {
+            return (estado ?? string.Empty).Trim().ToUpperInvariant().Replace(' ', '_');
+        }
+
+        private static bool EsEstadoDeEmision(string clave, string estado)
+        {
+            return clave.StartsWith("AOCR_") || clave.StartsWith("DOCUMENTOS_FINALES_")
+                || clave.StartsWith("PAQUETE_") || clave.StartsWith("CONDICIONES_") || clave.StartsWith("CL_")
+                || clave.StartsWith("PENDIENTE_REVISION_FINAL_") || clave.StartsWith("PENDIENTE_FIRMA_AOCR_")
+                || clave.StartsWith("PENDIENTE_FIRMA_CONDICIONES_") || clave.Contains("_FINAL")
+                || clave == AocrEstadosProceso.FirmasCompletas || clave == AocrEstadosProceso.ListoParaEntrega
+                || clave == AocrEstadosProceso.Entregado || clave == AocrEstadosProceso.DocumentosEntregados
+                || clave == AocrEstadosProceso.PendienteGeneracionAocr || clave == AocrEstadosProceso.PendienteGeneracionCyl
+                || clave == AocrEstadosProceso.CylFirmadas || estado == EstadoSolicitud.Finalizado
+                || estado == EstadoSolicitud.EnRevisionCoordinadorFinal;
         }
     }
 }

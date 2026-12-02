@@ -38,7 +38,7 @@ namespace CapaPresentacion.Helpers
                 "OPSPECS_ESPECIFICACIONES_OPERACIONALES", "OPSPECS", "OP_SPECS", "ESPECIFICACIONES_OPERACIONALES"),
             new TipoDocumentoOrdenDef("MANUAL_OPERACIONES", "Manual de operaciones", 5,
                 "MANUAL_OPERACIONES", "MANUAL_DE_OPERACIONES"),
-            new TipoDocumentoOrdenDef("PERMISO_OPERACION_CNAC", "Permiso de operación CNAC", 6,
+            new TipoDocumentoOrdenDef("PERMISO_OPERACION_CNAC", "Permiso de operación DGAC", 6,
                 "PERMISO_OPERACION_CNAC", "PERMISO_OPERACION"),
             new TipoDocumentoOrdenDef("COPIA_CERTIFICADA_PODER_REPRESENTANTE_ECUADOR", "Copia certificada del poder del representante en Ecuador", 7,
                 "COPIA_CERTIFICADA_PODER_REPRESENTANTE_ECUADOR", "PODER_REPRESENTANTE_ECUADOR", "COPIA_CERTIFICADA_PODER_REPRESENTANTE", "PODER_REPRESENTANTE"),
@@ -108,6 +108,15 @@ namespace CapaPresentacion.Helpers
         {
             var normalized = Normalize(estado);
             return normalized == "ACEPTADO" || normalized == "APROBADO" || normalized == "REVISADO";
+        }
+
+        internal static bool FueAceptadoPorInspector(CapaModelo.RevisionDocumentalDetalle revision, int usuarioId)
+        {
+            if (usuarioId <= 0 || revision == null || revision.CodigoUsuarioRevisor != usuarioId) return false;
+
+            var decision = CapaDatos.Constants.EstadoDocumentoInstitucional.Normalizar(revision.Decision);
+            return decision == CapaDatos.Constants.EstadoDocumentoInstitucional.Aceptado
+                || decision == CapaDatos.Constants.EstadoDocumentoInstitucional.AceptadoSubsanacion;
         }
 
         public static bool IsReturnedState(string estado)

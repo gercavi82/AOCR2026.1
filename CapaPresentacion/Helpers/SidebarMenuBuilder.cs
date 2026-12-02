@@ -190,6 +190,7 @@ namespace CapaPresentacion.Helpers
             else
             {
                 AddGroup(vm, BuildInicioMenuGroup(context));
+                AddGroup(vm, BuildAdministracionMenuGroup(context));
                 AddGroup(vm, BuildOrdenesPagosMenuGroup(context));
                 AddGroup(vm, BuildSolicitudMenuGroup(context));
                 AddGroup(vm, BuildDocumentosMenuGroup(context));
@@ -198,7 +199,6 @@ namespace CapaPresentacion.Helpers
                 AddGroup(vm, BuildAocrCondicionesMenuGroup(context));
                 AddGroup(vm, BuildFirmasAprobacionesMenuGroup(context));
                 AddGroup(vm, BuildHistorialMenuGroup(context));
-                AddGroup(vm, BuildAdministracionMenuGroup(context));
             }
 
             var quickActions = !context.TieneNavegacionRol || navegacionPorRol
@@ -1558,26 +1558,26 @@ namespace CapaPresentacion.Helpers
             }
             else if (context.EsCoordinadorRol || context.EsLegalRol)
             {
-                group.Items.Add(CreateItem(context, "coordinador-paquetes", "CL y AOCR por revisar", "Paquetes finales remitidos por el Inspector.", "fas fa-file-signature", "FirmaAocr", "PaquetesCoordinador", null, null, "info", true, true, string.Empty, new[] { "PaquetesCoordinador" }, null, null, string.Empty));
-                group.Items.Add(CreateItem(context, "coordinador-asignacion", "Asignación de Inspector", "Asigne o reasigne las solicitudes pendientes.", "fas fa-user-plus", "Tecnico", "Index", null, PendingBadge(context.Badges.CoordinatorPendingAssignment), "warning", true, true, string.Empty, new[] { "Index" }, null, null, string.Empty));
-                group.Items.Add(CreateItem(context, "coordinador-aceptacion-designacion", "Aceptación de documentación y Designación de Inspector para inspección solicitada", "Pendientes de revisión de Coordinación y envío a DIRCAV.", "fas fa-file-circle-check", "CoordinacionJefatura", "RevisionVerificacion", new { bandeja = "documental", pendientesAceptacion = true }, null, "warning", context.EsCoordinadorRol, true, string.Empty, new[] { "RevisionVerificacion" }, "pendientesAceptacion", "true", string.Empty));
-                group.Items.Add(CreateItem(context, "coordinador-seguimiento", "Revisión y seguimiento", "Gestione revisiones, observaciones y decisiones desde una sola bandeja.", "fas fa-clipboard-list", "CoordinacionJefatura", "DashboardInspeccion", null, PendingBadge(context.Badges.CoordinatorDocumentalQueue), "info", true, true, string.Empty, new[] { "DashboardInspeccion", "RevisionVerificacion" }, null, null, string.Empty));
                 group.Items.Add(CreateItem(context, "coordinador-usuarios-rt", "Gestión de Usuarios RT", "Revise designaciones, constancias y estados de acceso de usuarios RT.", "fas fa-users-cog", "Usuario", "RevisarDesignaciones", null, PendingBadge(context.Badges.AdminApprovalUsers), "warning", context.PuedeAprobarUsuarios, true, string.Empty, new[] { "RevisarDesignaciones", "GestionarCompaniasRT" }, null, null, string.Empty));
+                group.Items.Add(CreateItem(context, "coordinador-asignacion", "Asignación de Inspector a EAE", "Asigne o reasigne las solicitudes pendientes.", "fas fa-user-plus", "Tecnico", "Index", null, PendingBadge(context.Badges.CoordinatorPendingAssignment), "warning", true, true, string.Empty, new[] { "Index" }, null, null, string.Empty));
+                group.Items.Add(CreateItem(context, "coordinador-seguimiento", "Revisión y seguimiento", "Gestione revisiones, observaciones y decisiones desde una sola bandeja.", "fas fa-clipboard-list", "CoordinacionJefatura", "DashboardInspeccion", null, PendingBadge(context.Badges.CoordinatorDocumentalQueue), "info", true, true, string.Empty, new[] { "DashboardInspeccion", "RevisionVerificacion" }, null, null, string.Empty));
+                group.Items.Add(CreateItem(context, "coordinador-aceptacion-designacion", "Aceptación de documentación y Designación de Inspector para inspección solicitada", "Pendientes de revisión de Coordinación y envío a DIRCAV.", "fas fa-file-circle-check", "CoordinacionJefatura", "RevisionVerificacion", new { bandeja = "documental", pendientesAceptacion = true }, null, "warning", context.EsCoordinadorRol, true, string.Empty, new[] { "RevisionVerificacion" }, "pendientesAceptacion", "true", string.Empty));
+                group.Items.Add(CreateItem(context, "coordinador-paquetes", "CL y AOCR por revisar", "Paquetes finales remitidos por el Inspector.", "fas fa-file-signature", "FirmaAocr", "PaquetesCoordinador", null, null, "info", true, true, string.Empty, new[] { "PaquetesCoordinador" }, null, null, string.Empty));
                 group.Items.Add(CreateItem(context, "coordinador-finalizados", "Expedientes finalizados", "Consulte documentos finales e historial institucional autorizado.", "fas fa-box-archive", "SolicitudAOCR", "GeneradasFirmadas", new { EstadoFirma = "Firmado" }, null, "success", true, true, string.Empty, new[] { "GeneradasFirmadas" }, "EstadoFirma", "Firmado", string.Empty));
             }
             else if (context.EsInspectorRol)
             {
-                group.Items.Add(CreateItem(context, "inspector-oficios-firmados", "Oficios firmados", "Descargue los oficios de designación firmados por DCAV de sus expedientes.", "fas fa-file-signature", "SolicitudAOCR", "GeneradasFirmadas", null, null, "success", true, true, string.Empty, new[] { "GeneradasFirmadas" }, null, null, string.Empty));
                 group.Items.Add(CreateItem(context, "inspector-revision-documental", "Revisión documental", "Revise la documentación asignada y decida desde el expediente.", "fas fa-file-circle-check", "RevisionDocumental", "Index", null, PendingBadge(context.Badges.InspectorPendingRevision), "warning", true, true, string.Empty, new[] { "Index", "Detalle" }, null, null, string.Empty));
+                group.Items.Add(CreateItem(context, "inspector-oficios-firmados", "Oficios firmados", "Descargue los oficios de designación firmados por DCAV de sus expedientes.", "fas fa-file-signature", "SolicitudAOCR", "GeneradasFirmadas", null, null, "success", true, true, string.Empty, new[] { "GeneradasFirmadas" }, null, null, string.Empty));
                 group.Items.Add(CreateItem(context, "inspector-inspecciones", "Mis inspecciones", "Acceda a LV, observaciones y documentos técnicos desde el detalle.", "fas fa-plane-departure", "Inspeccion", "Index", null, PendingBadge(context.Badges.InspectorTotalInspections), "info", true, true, string.Empty, new[] { "Index", "Detalle" }, null, null, string.Empty));
                 group.Items.Add(CreateItem(context, "inspector-informes", "Informes técnicos", "Cree, corrija y consulte informes desde una sola bandeja.", "fas fa-file-lines", "Informe", "Index", null, null, "neutral", true, true, string.Empty, new[] { "Index" }, null, null, string.Empty));
                 group.Items.Add(CreateItem(context, "inspector-documentos-finales", "Generar AOCR y Condiciones", "Prepare los documentos finales de expedientes con informes firmados.", "fas fa-file-contract", "Inspeccion", "PendientesEmisionAocr", null, null, "success", true, true, string.Empty, new[] { "PendientesEmisionAocr" }, null, null, string.Empty));
-                group.Items.Add(CreateItem(context, "ins-certificados", "Generar AOCR y Condiciones", "Expedientes aprobados que requieren generar los documentos finales.", "fas fa-certificate", "Inspeccion", "PendientesEmisionAocr", null, PendingBadge(context.Badges.InspectorPendingFinalDocuments), "success", true, true, string.Empty, new[] { "PendientesEmisionAocr", "RedactarEspecificaciones" }, null, null, string.Empty));
+                group.Items.Add(CreateItem(context, "ins-certificados", "Revisar AOCR y CL firmados", "Expedientes aprobados que requieren generar los documentos finales.", "fas fa-certificate", "Inspeccion", "PendientesEmisionAocr", null, PendingBadge(context.Badges.InspectorPendingFinalDocuments), "success", true, true, string.Empty, new[] { "PendientesEmisionAocr", "RedactarEspecificaciones" }, null, null, string.Empty));
             }
             else if (context.EsFinancieroRol)
             {
-                group.Items.Add(CreateItem(context, "financiero-pagos-revisar", "Pagos por revisar", "Valide comprobantes realmente cargados desde el detalle.", "fas fa-money-check-dollar", "Financiero", "Index", new { estado = "PENDIENTES_FINANCIERO" }, PendingBadge(context.Badges.FinancialPendingReviewOrders), "warning", true, true, string.Empty, new[] { "Index", "Dashboard" }, "estado", "PENDIENTES_FINANCIERO", string.Empty));
                 group.Items.Add(CreateItem(context, "financiero-ordenes-pagos", "Órdenes y pagos", "Consulte estados observados, aprobados y procesados en una sola bandeja.", "fas fa-receipt", "Financiero", "TodasOrdenes", null, null, "info", true, true, string.Empty, new[] { "TodasOrdenes" }, null, null, string.Empty));
+                group.Items.Add(CreateItem(context, "financiero-pagos-revisar", "Pagos por revisar", "Valide comprobantes realmente cargados desde el detalle.", "fas fa-money-check-dollar", "Financiero", "Index", new { estado = "PENDIENTES_FINANCIERO" }, PendingBadge(context.Badges.FinancialPendingReviewOrders), "warning", true, true, string.Empty, new[] { "Index", "Dashboard" }, "estado", "PENDIENTES_FINANCIERO", string.Empty));
                 group.Items.Add(CreateItem(context, "financiero-reportes", "Facturación y reportes", "Acceda a facturas, FR3 y reportes autorizados.", "fas fa-file-invoice", "ReportesFinancieros", "Index", null, PendingBadge(context.Badges.FinancialFacturedOrders), "success", true, true, string.Empty, new[] { "Index" }, null, null, string.Empty));
             }
             else if (context.EsSolicitanteORT)

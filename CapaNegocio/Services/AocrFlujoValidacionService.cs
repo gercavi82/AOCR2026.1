@@ -54,7 +54,9 @@ namespace CapaNegocio.Services
 
         public bool PuedePrepararDocumentosFinales(int solicitudId, out string motivo, bool requiereAprobacion = false)
         {
-            motivo = "Debe finalizar y firmar los informes satisfactorios de todas las estaciones antes de preparar los documentos finales.";
+            motivo = requiereAprobacion
+                ? "DCAV debe aprobar los informes técnicos satisfactorios y firmados antes de habilitar la firma de los documentos finales."
+                : "Debe finalizar y firmar los informes satisfactorios de todas las estaciones antes de preparar los documentos finales.";
             if (solicitudId <= 0) return false;
             var inspecciones = new InspeccionDAO().ListarPorSolicitud(solicitudId);
             if (inspecciones == null || inspecciones.Count == 0) return false;
@@ -75,7 +77,7 @@ namespace CapaNegocio.Services
                     if (!cumple(InformeDao.ObtenerUltimoPorInspeccion(inspeccion.CodigoInspeccion, estacion.Id)))
                     {
                         motivo = requiereAprobacion
-                            ? "El informe de la estacion " + estacion.EstacionCodigo + " debe estar finalizado, firmado y aprobado antes de firmar los documentos finales."
+                            ? "Para firmar los documentos finales, el informe de " + estacion.EstacionCodigo + " debe estar finalizado, firmado por el Inspector y aprobado por DCAV."
                             : "Debe finalizar y firmar el informe satisfactorio de la estacion " + estacion.EstacionCodigo + ".";
                         return false;
                     }

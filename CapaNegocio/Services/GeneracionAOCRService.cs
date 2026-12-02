@@ -5,6 +5,7 @@ using System.Linq;
 using CapaDatos.Constants;
 using CapaDatos.DAOs;
 using CapaModelo;
+using CapaNegocio.Helpers;
 
 namespace CapaNegocio.Services
 {
@@ -21,8 +22,9 @@ namespace CapaNegocio.Services
             m.PuntoContactoEcuador=d.RepresentanteLegalEcuador.Nombre;m.DireccionContactoEcuador=d.RepresentanteLegalEcuador.Direccion;m.TelefonoContactoEcuador=d.RepresentanteLegalEcuador.Telefono;m.CorreoContactoEcuador=d.RepresentanteLegalEcuador.Correo;
             m.RepresentanteLegal=d.RepresentanteLegalEcuador.Nombre;
             m.DireccionOperacional=string.Join(" | ",new[]{d.GerenteOperaciones.Nombre,d.GerenteOperaciones.Direccion,d.GerenteOperaciones.Telefono,d.GerenteOperaciones.Correo,d.RepresentanteTecnico.Nombre,d.RepresentanteTecnico.Direccion,d.RepresentanteTecnico.Telefono,d.RepresentanteTecnico.Correo});
-            m.AeronavesCondiciones=m.AeronavesCondiciones.Where(a=>!string.IsNullOrWhiteSpace(a.ModeloTipo)).GroupBy(a=>a.ModeloTipo.Trim(),StringComparer.OrdinalIgnoreCase).Select(g=>new CapaModelo.Common.CertificadoAOCRAeronaveFilaViewModel {
-                ModeloTipo=g.Key,Uio=d.Estaciones.FirstOrDefault(e=>e.EstacionCodigo=="UIO")?.Codigo,Gye=d.Estaciones.FirstOrDefault(e=>e.EstacionCodigo=="GYE")?.Codigo,
+            m.AeronavesCondiciones=TiposAeronaveCondicionesHelper.ObtenerTipos(m.AeronavesCondiciones.Where(a=>a!=null).Select(a=>a.ModeloTipo), d.Estaciones)
+                .Select(tipo=>new CapaModelo.Common.CertificadoAOCRAeronaveFilaViewModel {
+                ModeloTipo=tipo,Uio=d.Estaciones.FirstOrDefault(e=>e.EstacionCodigo=="UIO")?.Codigo,Gye=d.Estaciones.FirstOrDefault(e=>e.EstacionCodigo=="GYE")?.Codigo,
                 Mec=d.Estaciones.FirstOrDefault(e=>e.EstacionCodigo=="MEC")?.Codigo,Ltx=d.Estaciones.FirstOrDefault(e=>e.EstacionCodigo=="LTX")?.Codigo }).ToList();
             m.AeronavesDetalle=string.Join(", ",m.AeronavesCondiciones.Select(a=>a.ModeloTipo));
             var vigencia=d.AocVigenteHasta.HasValue?d.AocVigenteHasta.Value.ToString("dd/MM/yyyy"):"---";
@@ -36,14 +38,15 @@ namespace CapaNegocio.Services
             switch(tipo){case 1:return "Emisión";case 2:return "Renovación";case 3:return "Modificación";default:return string.Empty;}
         }
 
-        public static List<string> Validar(DatosDocumentalesAocr datos,IEnumerable<SolicitudEstacionInspeccion> estaciones,bool completo)
+        public static List<string> Validar(DatosDocumentalesAocr datos,IEnumerable<SolicitudEstacionInspeccion> estaciones,bool completo,
+            IEnumerable<string> equiposDisponibles=null, bool exigirEquiposPorEstacion=true)
         {
             var errores=new List<string>();
             if(datos==null){errores.Add("Datos documentales del certificado");return errores;}
             Action<string,string,int> texto=(v,n,max)=>{if((completo&&string.IsNullOrWhiteSpace(v))||(v??string.Empty).Length>max)errores.Add(n);};
-            texto(datos.PermisoCnacNumero,"Número del permiso CNAC",150);texto(datos.PaisBandera,"País de bandera",100);
-            if(completo && (!datos.PermisoCnacEmision.HasValue || !datos.PermisoCnacVencimiento.HasValue))errores.Add("Fechas del permiso CNAC");
-            if(datos.PermisoCnacEmision.HasValue && datos.PermisoCnacVencimiento.HasValue && datos.PermisoCnacEmision.Value.Date>datos.PermisoCnacVencimiento.Value.Date)errores.Add("El vencimiento CNAC debe ser igual o posterior a su emisión");
+            texto(datos.PermisoCnacNumero,"Número del permiso DGAC",150);texto(datos.PaisBandera,"País de bandera",100);
+            if(completo && (!datos.PermisoCnacEmision.HasValue || !datos.PermisoCnacVencimiento.HasValue))errores.Add("Fechas del permiso DGAC");
+            if(datos.PermisoCnacEmision.HasValue && datos.PermisoCnacVencimiento.HasValue && datos.PermisoCnacEmision.Value.Date>datos.PermisoCnacVencimiento.Value.Date)errores.Add("El vencimiento DGAC debe ser igual o posterior a su emisión");
             if(completo && !datos.AocVigenteHasta.HasValue)errores.Add("Vigencia del AOC");
             foreach(var par in new[]{Tuple.Create("Explotador",datos.Explotador),Tuple.Create("Gerente de Operaciones",datos.GerenteOperaciones),Tuple.Create("Representante Técnico EAE",datos.RepresentanteTecnico),Tuple.Create("Representante Legal en Ecuador",datos.RepresentanteLegalEcuador)}) {
                 if(par.Item2==null){errores.Add(par.Item1);continue;}
@@ -52,11 +55,20 @@ namespace CapaNegocio.Services
             }
             var vigentes=(estaciones??Enumerable.Empty<SolicitudEstacionInspeccion>()).Where(e=>e.Activo).ToList();
             var opciones=datos.Estaciones??new List<OperacionEstacionDocumentalAocr>();
+            var equiposPermitidos = equiposDisponibles == null ? null : new HashSet<string>(equiposDisponibles, StringComparer.OrdinalIgnoreCase);
             if(opciones.Any(e=>e==null)||opciones.Where(e=>e!=null).GroupBy(e=>e.EstacionId).Any(g=>g.Count()>1))errores.Add("Estaciones duplicadas o inválidas");
             foreach(var op in opciones.Where(e=>e!=null)) {
                 var real=vigentes.SingleOrDefault(e=>e.Id==op.EstacionId);
                 if(real==null){errores.Add("Estación ajena al trámite");continue;}
                 op.EstacionCodigo=real.EstacionCodigo; // Nunca confiar en el nombre o código remitido por el navegador.
+                if (op.EquiposVuelo != null)
+                {
+                    op.EquiposVuelo = op.EquiposVuelo.Where(e => !string.IsNullOrWhiteSpace(e)).Select(e => e.Trim()).Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
+                    if (op.EquiposVuelo.Any(e => e.Length > 100 || (equiposPermitidos != null && !equiposPermitidos.Contains(e))))
+                        errores.Add("Equipo de vuelo ajeno al trámite en " + real.EstacionCodigo);
+                }
+                if (completo && exigirEquiposPorEstacion && (op.EquiposVuelo == null || op.EquiposVuelo.Length == 0))
+                    errores.Add("Equipo de vuelo de estación " + real.EstacionCodigo);
                 var permitidos = new[] { "R", "NR", "RC", "ET", "A" };
                 var seleccionados = op.Codigos.Select(c => c.Trim().ToUpperInvariant()).Distinct().ToArray();
                 if (seleccionados.Any(c => !permitidos.Contains(c))) errores.Add("Código de operación inválido en " + real.EstacionCodigo);

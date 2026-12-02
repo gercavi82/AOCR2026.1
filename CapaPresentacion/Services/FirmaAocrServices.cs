@@ -135,6 +135,14 @@ namespace CapaPresentacion.Services
     /// </summary>
     public static class FirmaAocrActiveRoleViewPolicy
     {
+        public static bool PuedeConsultarPdfCoordinador(SidebarPermissionSnapshot permisos, AocrDocumentoGenerado documento)
+        {
+            return permisos != null && permisos.EsCoordinadorRol
+                && documento != null && !string.IsNullOrWhiteSpace(documento.RutaDocumento)
+                && (string.Equals(documento.TipoDocumento, "RECONOCIMIENTO", StringComparison.OrdinalIgnoreCase)
+                    || string.Equals(documento.TipoDocumento, "CONDICIONES_LIMITACIONES", StringComparison.OrdinalIgnoreCase));
+        }
+
         public static bool PuedeConsultarDocumentoDircav(SidebarPermissionSnapshot permisos, AocrDocumentoGenerado documento)
         {
             return permisos != null && permisos.EsDcavRol
@@ -190,7 +198,7 @@ namespace CapaPresentacion.Services
                         AocrCierrePorTipoTramiteService.Reconocimiento,
                         StringComparison.OrdinalIgnoreCase))
                     .ToList();
-                AplicarFirmaDocumento(documentos, AocrEstadosProceso.AocrPendienteDirdac);
+                AplicarFirmaDocumento(documentos, model.InformeAprobado && model.DocumentoCompleto, AocrEstadosProceso.AocrPendienteDirdac);
                 model.ResponsableFirma = "DIRDAC";
             }
             else if (permisos.EsDcavRol)
@@ -201,7 +209,7 @@ namespace CapaPresentacion.Services
                         AocrCierrePorTipoTramiteService.Condiciones,
                         StringComparison.OrdinalIgnoreCase))
                     .ToList();
-                AplicarFirmaDocumento(documentos, AocrEstadosProceso.PendienteFirmaCondicionesDcav);
+                AplicarFirmaDocumento(documentos, model.InformeAprobado && model.DocumentoCompleto, AocrEstadosProceso.PendienteFirmaCondicionesDcav);
                 model.ResponsableFirma = "DCAV";
             }
             else
@@ -220,17 +228,18 @@ namespace CapaPresentacion.Services
 
             model.Documentos = documentos;
             model.PuedeFirmar = documentos.Any(d => d.PuedeFirmar);
-            if (!model.PuedeFirmar && (permisos.EsDirdacRol || permisos.EsDcavRol))
+            if (!model.PuedeFirmar && model.InformeAprobado && model.DocumentoCompleto
+                && (permisos.EsDirdacRol || permisos.EsDcavRol))
             {
                 model.MotivoBloqueo = ConstruirMotivoPendiente(documentos, permisos.EsDirdacRol);
             }
         }
 
-        private static void AplicarFirmaDocumento(IEnumerable<FirmaAocrDocumentoItemViewModel> documentos, string estadoPendiente)
+        private static void AplicarFirmaDocumento(IEnumerable<FirmaAocrDocumentoItemViewModel> documentos, bool requisitosCompletos, string estadoPendiente)
         {
             foreach (var documento in documentos)
             {
-                documento.PuedeFirmar = documento.PdfExiste
+                documento.PuedeFirmar = requisitosCompletos && documento.PdfExiste
                     && !documento.Firmado
                     && documento.Bloqueado
                     && string.Equals(documento.EstadoWorkflow, estadoPendiente, StringComparison.OrdinalIgnoreCase);
@@ -336,7 +345,8 @@ namespace CapaPresentacion.Services
                 DocumentoCondiciones = documentoCondiciones,
                 Aeronaves = aeronaves,
                 Documento = documento,
-                CamposFaltantes = ObtenerCamposObligatoriosFaltantesAocrOficial(documento),
+                CamposFaltantes = ObtenerCamposObligatoriosFaltantesAocrOficial(documento,
+                    exigirEquiposPorEstacion: documentoCondiciones == null || !documentoCondiciones.Bloqueado),
                 PdfExiste = pdfExiste,
                 PdfBytes = pdfExiste ? new FileInfo(pdfFisico).Length : 0,
                 PdfFirmadoExiste = firmadoExiste,
@@ -361,7 +371,8 @@ namespace CapaPresentacion.Services
             var autorizado = _authorizationService.UsuarioPuedeEntrar(user);
             var camposFaltantes = contexto.CamposFaltantes ?? new List<string>();
             var documentoCompleto = !camposFaltantes.Any();
-            var informeAprobado = InformesAprobados(contexto);
+            string motivoInforme;
+            var informeAprobado = InformesAprobados(contexto, out motivoInforme);
             var puedeFirmar = autorizado && contexto.PdfExiste && !contexto.PdfFirmadoExiste && documentoCompleto && informeAprobado;
             var puedeGenerarInspector = _authorizationService.UsuarioPuedeGenerar(user)
                 && contexto.Inspeccion != null;
@@ -370,6 +381,8 @@ namespace CapaPresentacion.Services
             var algunPdfGenerado = documentos.Any(d => d.PdfExiste);
             var algunaFirma = documentos.Any(d => d.Firmado);
             var motivo = ConstruirMotivoBloqueo(autorizado, algunPdfGenerado, todosFirmados, documentoCompleto, informeAprobado);
+            if (autorizado && !informeAprobado && !todosFirmados)
+                motivo = motivoInforme;
             if (puedeGenerarInspector && PuedePrepararDocumentos(contexto) && !informeAprobado)
                 motivo = "Puede preparar AOCR y Condiciones y Limitaciones. Las firmas institucionales requieren la revisión de DCAV y la remisión correspondiente.";
             var solicitud = contexto.Solicitud;
@@ -428,6 +441,7 @@ namespace CapaPresentacion.Services
                 TipoSolicitud = solicitud.TipoSolicitud,
                 DatosDocumentales = contexto.Documento.DatosDocumentales,
                 PermisoOperacionCnac = contexto.Documento.DatosDocumentales.PermisoCnacNumero,
+                EquiposVueloDisponibles = contexto.Documento.AeronavesCondiciones.Select(a => a.ModeloTipo).ToList(),
                 CondicionBaseOperacion = contexto.Documento != null ? contexto.Documento.CondicionBaseOperacion : null,
                 PuedeGuardarDatos = puedeGenerarInspector && !todosFirmados,
                 UrlGuardarDatos = url.Action("GuardarDatos", "FirmaAocr", new { solicitudId }),
@@ -442,7 +456,7 @@ namespace CapaPresentacion.Services
                 Documentos = documentos,
                 AmbosDocumentosFirmados = todosFirmados,
                 EsInspector = puedeGenerarInspector,
-                PuedeEnviarParaFirma = puedeGenerarInspector && documentos.Count > 0
+                PuedeEnviarParaFirma = puedeGenerarInspector && documentoCompleto && documentos.Count > 0
                     && documentos.All(d => d.PdfExiste && !d.Firmado)
                     && documentos.All(d =>
                     {
@@ -715,8 +729,14 @@ namespace CapaPresentacion.Services
 
         public static bool InformesAprobados(FirmaAocrContexto contexto)
         {
-            if (contexto?.Solicitud == null || contexto.Inspeccion == null) return false;
             string motivo;
+            return InformesAprobados(contexto, out motivo);
+        }
+
+        public static bool InformesAprobados(FirmaAocrContexto contexto, out string motivo)
+        {
+            motivo = "El expediente requiere un informe técnico aprobado por DCAV.";
+            if (contexto?.Solicitud == null || contexto.Inspeccion == null) return false;
             return new AocrFlujoValidacionService().PuedePrepararDocumentosFinales(contexto.Solicitud.CodigoSolicitud, out motivo, true);
         }
 
@@ -736,6 +756,7 @@ namespace CapaPresentacion.Services
                 case "INFORME_TECNICO_APROBADO":
                 case "INFORME_TECNICO_APROBADO_DIRECCION":
                 case "INFORME_TECNICO_APROBADO_DIRDAC":
+                case AocrEstadosProceso.InformeTecnicoAprobadoDcav:
                     return true;
                 default:
                     return false;
@@ -871,16 +892,15 @@ namespace CapaPresentacion.Services
             }.Where(x => !string.IsNullOrWhiteSpace(x)));
         }
 
-        private static List<AocrCondicionAeronaveFilaViewModel> ConstruirFilasAeronavesCondiciones(IEnumerable<AeronaveSolicitud> aeronaves)
+        public static List<AocrCondicionAeronaveFilaViewModel> ConstruirFilasAeronavesCondiciones(IEnumerable<AeronaveSolicitud> aeronaves)
         {
-            return (aeronaves ?? Enumerable.Empty<AeronaveSolicitud>())
-                .Where(a=>!string.IsNullOrWhiteSpace(a.Modelo))
-                .GroupBy(a=>a.Modelo.Trim(),StringComparer.OrdinalIgnoreCase)
-                .Select(g=>new AocrCondicionAeronaveFilaViewModel { ModeloTipo=g.Key })
+            return TiposAeronaveCondicionesHelper.ObtenerTipos(
+                    (aeronaves ?? Enumerable.Empty<AeronaveSolicitud>()).Where(a => a != null).Select(a => a.Modelo))
+                .Select(tipo => new AocrCondicionAeronaveFilaViewModel { ModeloTipo = tipo })
                 .ToList();
         }
 
-        private static List<string> ObtenerCamposObligatoriosFaltantesAocrOficial(AocrDocumentoPdfViewModel model)
+        private static List<string> ObtenerCamposObligatoriosFaltantesAocrOficial(AocrDocumentoPdfViewModel model, bool exigirEquiposPorEstacion)
         {
             var faltantes = new List<string>();
             if (model == null)
@@ -916,7 +936,9 @@ namespace CapaPresentacion.Services
                 faltantes.Add("Tabla de aeronaves autorizadas");
             }
 
-            if(model.Solicitud!=null) faltantes.AddRange(DatosDocumentalesAocrReglas.Validar(model.DatosDocumentales,model.Solicitud.Estaciones,true));
+            if (model.Solicitud != null)
+                faltantes.AddRange(DatosDocumentalesAocrReglas.Validar(model.DatosDocumentales, model.Solicitud.Estaciones,
+                    true, model.AeronavesCondiciones.Select(a => a.ModeloTipo), exigirEquiposPorEstacion));
             return faltantes.Distinct(StringComparer.OrdinalIgnoreCase).ToList();
         }
 

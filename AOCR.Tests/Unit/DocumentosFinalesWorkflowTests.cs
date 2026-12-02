@@ -13,6 +13,27 @@ namespace AOCR.Tests.Unit
     [TestClass]
     public class DocumentosFinalesWorkflowTests
     {
+        [TestMethod]
+        public void Condiciones_CopaAgrupaVariantes737800SinCambiarFlotaRegistrada()
+        {
+            var aeronaves = new[] { "737-800", "737-802", "737-812", "737-822", "B737-800", " Boeing 737-8V3 " }
+                .Select((modelo, i) => new AeronaveSolicitud { Marca = "Boeing", Modelo = modelo, Matricula = "HP-" + i }).ToList();
+            var filas = CapaPresentacion.Services.FirmaAocrWorkflowService.ConstruirFilasAeronavesCondiciones(aeronaves);
+            Assert.AreEqual(1, filas.Count);
+            Assert.AreEqual("B737-800", filas[0].ModeloTipo);
+            Assert.AreEqual("737-812", aeronaves[2].Modelo);
+            Assert.AreEqual(6, aeronaves.Count);
+        }
+
+        [TestMethod]
+        public void Condiciones_ConservaTiposDistintosYOmiteFilasVaciasDeEdicionesAnteriores()
+        {
+            var tipos = CapaNegocio.Helpers.TiposAeronaveCondicionesHelper.ObtenerTipos(
+                new[] { null, " ", "737-812", "B737-800", "737-8", "737-900", "A320", " a320 " });
+            CollectionAssert.AreEqual(new[] { "B737-800", "737-8", "737-900", "A320" }, tipos);
+            Assert.AreEqual(0, CapaPresentacion.Services.FirmaAocrWorkflowService.ConstruirFilasAeronavesCondiciones(null).Count);
+        }
+
         [DataTestMethod]
         [DataRow("PENDIENTE_REVISION_INFORME_DCAV", true)]
         [DataRow("PENDIENTE_REVISION_INFORME_DIRDAC", true)]
@@ -30,6 +51,36 @@ namespace AOCR.Tests.Unit
             Assert.AreEqual(pendiente, InformeTecnicoEstadosInstitucionales.EstaPendienteRevision(informe));
             informe.RutaDocumentoFirmado = null;
             Assert.IsFalse(InformeTecnicoEstadosInstitucionales.EstaPendienteRevision(informe));
+        }
+
+        [DataTestMethod]
+        [DataRow(false, true, false)]
+        [DataRow(true, false, false)]
+        [DataRow(true, true, true)]
+        public void FirmaClDcav_ExigeInformesAprobadosYDatosCompletos(bool informesAprobados, bool datosCompletos, bool puedeFirmar)
+        {
+            var condiciones = new CapaPresentacion.Models.FirmaAocrDocumentoItemViewModel
+            {
+                TipoDocumento = "CONDICIONES_LIMITACIONES",
+                EstadoWorkflow = AocrEstadosProceso.PendienteFirmaCondicionesDcav,
+                PdfExiste = true,
+                Bloqueado = true
+            };
+            var model = new CapaPresentacion.Models.FirmaAocrInstitucionalViewModel
+            {
+                InformeAprobado = informesAprobados,
+                DocumentoCompleto = datosCompletos,
+                MotivoBloqueo = "Requisitos pendientes",
+                Documentos = new System.Collections.Generic.List<CapaPresentacion.Models.FirmaAocrDocumentoItemViewModel> { condiciones }
+            };
+
+            CapaPresentacion.Services.FirmaAocrActiveRoleViewPolicy.Aplicar(model,
+                new CapaPresentacion.Helpers.SidebarPermissionSnapshot { EsDcavRol = true });
+
+            Assert.AreEqual(puedeFirmar, condiciones.PuedeFirmar);
+            Assert.AreEqual(puedeFirmar, model.PuedeFirmar);
+            if (!puedeFirmar)
+                Assert.AreEqual("Requisitos pendientes", model.MotivoBloqueo);
         }
 
         [TestMethod]
@@ -144,6 +195,25 @@ namespace AOCR.Tests.Unit
             Assert.IsFalse(CapaPresentacion.Services.FirmaAocrActiveRoleViewPolicy.PuedeConsultarPaqueteCoordinador(permisos, documento));
         }
 
+        [DataTestMethod]
+        [DataRow("RECONOCIMIENTO", "AOCR_LISTO_PARA_FIRMA")]
+        [DataRow("CONDICIONES_LIMITACIONES", "CONDICIONES_LISTAS_PARA_FIRMA")]
+        public void Coordinador_ConsultaPdfGeneradoSinAdelantarDecisionNiFirma(string tipo, string estado)
+        {
+            var permisos = CapaPresentacion.Helpers.SidebarPermissionHelper.Resolve("COORDINADOR", "CoordinadorInspecciones,CoordinacionLegal,JefaturaTecnica");
+            var documento = new AocrDocumentoGenerado { TipoDocumento = tipo, Estado = estado,
+                RutaDocumento = "~/App_Data/documento.pdf", Bloqueado = false };
+            Assert.IsTrue(CapaPresentacion.Services.FirmaAocrActiveRoleViewPolicy.PuedeConsultarPdfCoordinador(permisos, documento));
+            Assert.IsFalse(CapaPresentacion.Services.FirmaAocrActiveRoleViewPolicy.PuedeConsultarPaqueteCoordinador(permisos, documento));
+            var usuario = new System.Security.Principal.GenericPrincipal(new System.Security.Principal.GenericIdentity("coordinador"), new[] { "CoordinadorInspecciones" });
+            Assert.IsFalse(new CapaPresentacion.Services.FirmaAocrAuthorizationService().UsuarioPuedeFirmar(usuario, tipo));
+            documento.RutaDocumento = null;
+            Assert.IsFalse(CapaPresentacion.Services.FirmaAocrActiveRoleViewPolicy.PuedeConsultarPdfCoordinador(permisos, documento));
+            documento.RutaDocumento = "~/App_Data/documento.pdf";
+            permisos = CapaPresentacion.Helpers.SidebarPermissionHelper.Resolve("FINANCIERO", "Financiero");
+            Assert.IsFalse(CapaPresentacion.Services.FirmaAocrActiveRoleViewPolicy.PuedeConsultarPdfCoordinador(permisos, documento));
+        }
+
         [TestMethod] public void EstadosInstitucionales_SonExactosEIndependientes()
         {
             Assert.AreEqual("DOCUMENTOS_FINALES_POR_GENERAR", AocrEstadosProceso.DocumentosFinalesPorGenerar);
@@ -176,7 +246,8 @@ namespace AOCR.Tests.Unit
             StringAssert.Contains(service, "AocrEstadosProceso.AocrPendienteDirdac");
             StringAssert.Contains(service, "AocrEstadosProceso.PendienteFirmaCondicionesDcav");
             StringAssert.Contains(service, "documento.Bloqueado");
-            StringAssert.Contains(view, "Disponible cuando el Inspector finalice y envíe este documento.");
+            StringAssert.Contains(view, "Model.MotivoBloqueo");
+            StringAssert.Contains(view, "ViewBag.MostrarRevisionInformesDcav");
         }
 
         [TestMethod] public void Inspector_NoFirmaDocumentosInstitucionales()
@@ -318,7 +389,7 @@ namespace AOCR.Tests.Unit
         {
             var controller = Read("CapaPresentacion/Controllers/FirmaAocrController.cs");
             StringAssert.Contains(controller, "PuedePrepararDocumentos(contexto)");
-            StringAssert.Contains(controller, "InformesAprobados(contexto)");
+            StringAssert.Contains(controller, "InformesAprobados(contexto, out motivoInforme)");
             StringAssert.Contains(controller, "Solo el Inspector asignado puede generar estos documentos");
             StringAssert.Contains(Read("CapaPresentacion/Services/FirmaAocrServices.cs"), "INFORME_TECNICO_APROBADO_DIRDAC");
         }

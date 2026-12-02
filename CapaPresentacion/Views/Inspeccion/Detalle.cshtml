@@ -245,7 +245,9 @@
         ? (Request.QueryString["lvAutoFlow"] ?? string.Empty)
         : string.Empty;
     var autoOpenLvEditor = string.Equals(autoOpenLvFlow, "open", System.StringComparison.OrdinalIgnoreCase)
-        || string.Equals(autoOpenLvFlow, "start", System.StringComparison.OrdinalIgnoreCase);
+        || string.Equals(autoOpenLvFlow, "start", System.StringComparison.OrdinalIgnoreCase)
+        || (string.IsNullOrEmpty(autoOpenLvFlow)
+            && string.Equals(Request?.QueryString?["lvAutoOpen"], "true", System.StringComparison.OrdinalIgnoreCase));
     var autoOpenLvSignature = string.Equals(autoOpenLvFlow, "sign", System.StringComparison.OrdinalIgnoreCase);
     var autoOpenInformeTecnico = string.Equals(
         Request != null && Request.QueryString != null ? Request.QueryString["autoOpenInformeTecnico"] : null,
@@ -3404,7 +3406,7 @@
                     {
                         <div class="card mb-3 border-secondary">
                             <div class="card-body">
-                                <h6>@(docGate3.TipoDocumento ?? "Documento") — versión @(docGate3.VersionAnterior ?? 1) a @(docGate3.VersionNueva ?? 2)</h6>
+                                <h6>@((docGate3.TipoDocumento ?? "Documento").Replace("CNAC", "DGAC")) — versión @(docGate3.VersionAnterior ?? 1) a @(docGate3.VersionNueva ?? 2)</h6>
                                 <p class="small text-muted mb-2"><strong>Observación:</strong> @(docGate3.ObservacionMotivo ?? docGate3.ComentarioInspector ?? "Sin observación registrada")</p>
                                 <div class="d-flex gap-2 flex-wrap mb-3">
                                     <a class="btn btn-sm btn-outline-secondary" href="@Url.Action("Descargar","Documento",new{id=docGate3.CodigoDocumentoOrigen})" target="_blank">Ver versión anterior</a>
@@ -3805,7 +3807,7 @@
                                             <option value="">Seleccione si corrige un documento existente</option>
                                             @foreach (var docBase in documentosLista.OrderByDescending(d => d.CodigoDocumento))
                                             {
-                                                <option value="@docBase.CodigoDocumento">@((docBase.TipoDocumento ?? "DOCUMENTO") + " · v" + docBase.Version + (!string.IsNullOrWhiteSpace(docBase.Observacion) ? " · " + normalizeVisibleText(docBase.Observacion) : string.Empty))</option>
+                                                <option value="@docBase.CodigoDocumento">@((docBase.TipoDocumento ?? "DOCUMENTO").Replace("CNAC", "DGAC") + " · v" + docBase.Version + (!string.IsNullOrWhiteSpace(docBase.Observacion) ? " · " + normalizeVisibleText(docBase.Observacion) : string.Empty))</option>
                                             }
                                         </select>
                                     </div>
@@ -3863,7 +3865,7 @@
                                     @foreach (var doc in documentosLista)
                                     {
                                         <tr>
-                                            <td>@(doc.TipoDocumento ?? "-")</td>
+                                            <td>@((doc.TipoDocumento ?? "-").Replace("CNAC", "DGAC"))</td>
                                             <td>v@doc.Version</td>
                                             <td>
                                                 @if (!string.IsNullOrWhiteSpace(doc.RutaArchivo))

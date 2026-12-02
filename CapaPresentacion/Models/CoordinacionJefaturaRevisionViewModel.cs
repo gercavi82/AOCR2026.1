@@ -274,6 +274,7 @@ namespace CapaPresentacion.Models
         public DateTime? FechaEmisionDocumento { get; set; }
         public string AocOriginalNumero { get; set; }
         public string PermisoOperacionCnac { get; set; }
+        public List<string> EquiposVueloDisponibles { get; set; } = new List<string>();
         public string CondicionBaseOperacion { get; set; }
         public bool PuedeGuardarDatos { get; set; }
         public string UrlGuardarDatos { get; set; }

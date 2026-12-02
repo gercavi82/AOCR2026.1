@@ -25,7 +25,7 @@
             <input type="hidden" name="versionEsperada" value="@ViewBag.VersionPaquete" />
             <label for="observacionPaquete">Observación de revisión (obligatoria al devolver)</label>
             <textarea class="form-control mb-2" id="observacionPaquete" name="observacion" maxlength="3000"></textarea>
-            <button class="btn btn-success" type="submit">Revisado: remitir CL y AOCR a DCAV</button>
+            <button class="btn btn-success" type="submit">@(documentos.Count == 1 ? "Remitir CL a DCAV" : "Remitir AOCR y CL a DCAV")</button>
             <button class="btn btn-outline-danger" type="submit" name="devolver" value="true">Devolver al Inspector</button>
         </form>
     </div></section>
@@ -67,6 +67,10 @@
     {
         <section class="firma-aocr__notice">
             <strong>@Model.MotivoBloqueo</strong>
+            @if (ViewBag.MostrarRevisionInformesDcav == true)
+            {
+                <a class="firma-aocr__btn firma-aocr__btn--outline" href="@Url.Action("Detalle", "Dircav", new { id = Model.SolicitudId })">Revisar informes de este expediente</a>
+            }
             @if (Model.CamposFaltantes != null && Model.CamposFaltantes.Any())
             {
                 <ul>
@@ -105,7 +109,9 @@
                         </span>
                     </div>
 
-                    <form id="frmGuardarDatosAocr" method="post" action="@Model.UrlGuardarDatos">
+                    <form id="frmGuardarDatosAocr" method="post" action="@Model.UrlGuardarDatos"
+                          data-generar-url="@Model.UrlGenerar" data-enviar-url="@Model.UrlEnviarParaFirma"
+                          data-tipos-documento="@string.Join(",", documentos.Select(d => d.TipoDocumento))">
                         @Html.AntiForgeryToken()
                         <input type="hidden" name="solicitudId" value="@Model.SolicitudId" />
                         @Html.Partial("_DatosDocumentales",Model)
@@ -145,8 +151,9 @@
                         </div>
                         <div class="firma-aocr__actions">
                             <button type="submit" class="firma-aocr__btn firma-aocr__btn--primary">Guardar datos AOCR</button>
-                            <button type="button" class="firma-aocr__btn firma-aocr__btn--outline" data-validar-datos>Validar informacion</button>
+                            <button type="button" class="firma-aocr__btn firma-aocr__btn--outline" data-validar-datos>Validar información y enviar a Coordinador</button>
                         </div>
+                        <div id="firmaAocrResultadoDatos" aria-live="polite"></div>
                     </form>
                 </article>
             }
@@ -217,16 +224,17 @@
                             <div class="firma-aocr__form-grid">
                                 <label class="firma-aocr__field">
                                     <span>Certificado digital</span>
-                                    <input type="file" name="certificadoDigital" accept=".p12,.pfx" />
+                                    <input type="file" name="certificadoDigital" accept=".p12,.pfx" required />
                                 </label>
                                 <label class="firma-aocr__field">
                                     <span>Contrasena</span>
-                                    <input type="password" name="passwordCertificado" autocomplete="off" />
+                                    <input type="password" name="passwordCertificado" autocomplete="off" required />
                                 </label>
                             </div>
                             <button type="submit" class="firma-aocr__btn firma-aocr__btn--primary">
                                 Firmar @doc.Titulo
                             </button>
+                            <div data-resultado-firma role="status"></div>
                         </form>
                     }
                     else if (Model != null && !Model.EsInspector && !doc.Firmado)
@@ -235,7 +243,7 @@
                             <button type="button" class="firma-aocr__btn firma-aocr__btn--outline" disabled>
                                 Firmar @doc.Titulo
                             </button>
-                            <span class="firma-aocr__action-note">Disponible cuando el Inspector finalice y envíe este documento.</span>
+                            <span class="firma-aocr__action-note">@(Model.MotivoBloqueo ?? "La firma está pendiente de habilitación.")</span>
                         </div>
                     }
                 </article>
@@ -261,9 +269,12 @@
                         </button>
                         @if (!Model.PuedeEnviarParaFirma)
                         {
-                            <span class="firma-aocr__action-note">Todos los PDF requeridos deben estar completos, vigentes y sin firmas previas.</span>
+                            <span class="firma-aocr__action-note">@(Model.DocumentoCompleto
+                                ? "Todos los PDF requeridos deben estar completos, vigentes y sin firmas previas."
+                                : "Complete los datos obligatorios y seleccione el equipo de vuelo de cada estación antes de enviar.")</span>
                         }
                     </form>
+                    <div id="firmaAocrResultadoEnvio" aria-live="polite"></div>
                 </article>
             }
 
@@ -323,4 +334,4 @@
     </section>
 </div>
 
-<script src="@(Url.Content("~/Scripts/firma-aocr.js") + "?v=20261027-envio-coordinador")"></script>
+<script src="@CapaPresentacion.Helpers.AssetVersionHelper.VersionedContent(Url, "~/Scripts/firma-aocr.js")"></script>

@@ -289,7 +289,12 @@
                                     <td><span class="badge bg-info text-dark">Condiciones y Limitaciones</span></td>
                                     <td><span class="badge bg-warning text-dark">@item.EstadoDocumentoCondiciones</span></td>
                                     <td class="text-end">
-                                        <a href="@Url.Action("RevisionCl", "Dircav", new { id = item.SolicitudId })" class="btn btn-sm btn-primary">
+                                        @{
+                                            var urlCl = string.Equals(item.EstadoDocumentoCondiciones, CapaDatos.Constants.AocrEstadosProceso.PendienteFirmaCondicionesDcav, StringComparison.OrdinalIgnoreCase)
+                                                ? Url.Action("Index", "FirmaAocr", new { solicitudId = item.SolicitudId })
+                                                : Url.Action("RevisionCl", "Dircav", new { id = item.SolicitudId });
+                                        }
+                                        <a href="@urlCl" class="btn btn-sm btn-primary">
                                             <i class="fas fa-file-contract me-1"></i>Revisar / Firmar CL
                                         </a>
                                     </td>

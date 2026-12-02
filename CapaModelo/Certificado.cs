@@ -17,6 +17,13 @@ namespace CapaModelo
         public int EstacionId { get; set; }
         public string EstacionCodigo { get; set; }
         public string Codigo { get; set; }
+        public string[] EquiposVuelo { get; set; }
+
+        public bool AutorizaEquipo(string modelo)
+        {
+            return EquiposVuelo == null || System.Array.Exists(EquiposVuelo,
+                equipo => string.Equals((equipo ?? string.Empty).Trim(), (modelo ?? string.Empty).Trim(), StringComparison.OrdinalIgnoreCase));
+        }
         // Codigo se conserva para leer los JSON anteriores con una sola operacion.
         public string[] Codigos
         {

@@ -1084,7 +1084,7 @@
                             ? vm.EstadosPorEstacion[est.Id]
                             : "LV_NO_CREADA";
                         var badgeClass = estadoEst == "LV_FIRMADA" ? "success" : (estadoEst == "LV_COMPLETA" ? "primary" : (estadoEst == "LV_BORRADOR" ? "warning" : "secondary"));
-                        var urlEstacion = Url.Action("Detalle", "Inspeccion", new { id = vm.CodigoInspeccion, estacionId = est.Id, lvAutoOpen = "true" });
+                        var urlEstacion = Url.Action("Detalle", "Inspeccion", new { id = vm.CodigoInspeccion, estacionId = est.Id, lvAutoFlow = "open" });
 
                         <a href="@urlEstacion" class="btn btn-sm @(esActiva ? "btn-primary shadow-sm" : "btn-outline-secondary") d-flex align-items-center gap-2">
                             <strong><i class="fas fa-plane-arrival me-1"></i>@(string.IsNullOrWhiteSpace(est.EstacionCodigo) ? "Estación #" + est.Id : est.EstacionCodigo)</strong>
@@ -1888,10 +1888,13 @@
     }
 
     window.sincronizarCamposLvEae = sincronizarCamposLvEae;
-    window.validarComentariosLvEae = function (form, requiereConfirmacion) {
+    window.validarComentariosLvEae = function (form, requiereConfirmacion, action) {
         if (!form) return false;
         clearValidationMessage(form);
         sincronizarCamposLvEae(form);
+        if ((action || 'finalizar').toLowerCase() === 'guardar') {
+            return true;
+        }
         if (!window.AOCRValidacionLv) return showValidationMessage(form, 'No se pudo cargar la validacion. Recargue la pagina.', null);
         var validacion = window.AOCRValidacionLv.validar(form, true);
         if (!validacion.esValida) {
@@ -1941,7 +1944,7 @@
                 : (form.getAttribute('data-lv-last-action') || (form.elements['lvSubmitAction'] ? form.elements['lvSubmitAction'].value : 'guardar') || 'guardar');
 
             setSubmitAction(this, action);
-            if (!window.validarComentariosLvEae(this, true)) {
+            if (!window.validarComentariosLvEae(this, true, action)) {
                 event.preventDefault();
             }
         });

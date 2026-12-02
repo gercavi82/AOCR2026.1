@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Configuration;
+using System.Linq;
 using Npgsql;
 
 namespace CapaDatos.DAOs
@@ -49,6 +50,28 @@ ORDER BY pe.inspeccion_id;";
             }
 
             return result;
+        }
+
+        public Dictionary<int, string> ObtenerEstadosActivosPorSolicitud(IEnumerable<int> solicitudes)
+        {
+            var ids = solicitudes.Where(id => id > 0).Distinct().ToArray();
+            var estados = new Dictionary<int, string>();
+            if (ids.Length == 0) return estados;
+
+            const string sql = @"SELECT DISTINCT ON (solicitud_id) solicitud_id, estado_actual
+FROM public.aocr_proceso_estado
+WHERE activo = TRUE AND solicitud_id = ANY(@ids)
+ORDER BY solicitud_id, id DESC;";
+            using (var cn = new NpgsqlConnection(_cs))
+            using (var cmd = new NpgsqlCommand(sql, cn))
+            {
+                cmd.Parameters.AddWithValue("@ids", ids);
+                cn.Open();
+                using (var rd = cmd.ExecuteReader())
+                    while (rd.Read()) estados.Add(rd.GetInt32(0), rd.GetString(1));
+            }
+
+            return estados;
         }
 
         public void CambiarEstado(

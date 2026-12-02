@@ -237,6 +237,8 @@ namespace CapaNegocio.Services
             return vm;
         }
 
+        private const string PrefijoEquiposPredeterminados = "3. Equipos autorizados conforme a la flota inspeccionada: ";
+
         private static string ConstruirCondicionesAprobadasPorDefecto(SolicitudAOCR sol, List<SolicitudEstacionInspeccion> estaciones, List<AeronaveSolicitud> aeronaves)
         {
             var sb = new StringBuilder();
@@ -245,9 +247,10 @@ namespace CapaNegocio.Services
             {
                 sb.AppendLine("2. Operaciones autorizadas en las siguientes estaciones verificadas: " + string.Join(", ", estaciones.Select(e => e.EstacionCodigo ?? e.EstacionNombre)));
             }
-            if (aeronaves.Any())
+            var equipos = TiposAeronaveCondicionesHelper.ObtenerTipos(aeronaves.Where(a => a != null).Select(a => a.Modelo));
+            if (equipos.Count > 0)
             {
-                sb.AppendLine("3. Equipos autorizados conforme a la flota inspeccionada: " + string.Join(", ", aeronaves.Select(a => $"{a.Marca} {a.Modelo} ({a.Matricula})")));
+                sb.AppendLine(PrefijoEquiposPredeterminados + string.Join(", ", equipos));
             }
             return sb.ToString().Trim();
         }
@@ -892,18 +895,14 @@ namespace CapaNegocio.Services
                 });
             }
 
-            // Mapear aeronaves
-            foreach (var aero in aeronaves)
+            var datosDocumentales = new CertificadoDAO().ObtenerDatosDocumentales(solicitudId);
+            var idsEstacionesActivas = new HashSet<int>(estaciones.Where(e => e.Activo).Select(e => e.Id));
+            var autorizaciones = (datosDocumentales.Estaciones ?? new List<OperacionEstacionDocumentalAocr>())
+                .Where(e => e != null && idsEstacionesActivas.Contains(e.EstacionId));
+            var tipos = TiposAeronaveCondicionesHelper.ObtenerTipos(aeronaves.Where(a => a != null).Select(a => a.Modelo), autorizaciones);
+            foreach (var tipo in tipos)
             {
-                model.Aeronaves.Add(new CondicionAeronavePdfItem
-                {
-                    Marca = aero.Marca ?? "Aeronave",
-                    Modelo = aero.Modelo ?? "Modelo",
-                    Serie = aero.Serie ?? "---",
-                    Matricula = aero.Matricula ?? "---",
-                    Configuracion = aero.Configuracion ?? "Pax / Carga",
-                    EstacionesHabilitadas = "Todas las autorizadas"
-                });
+                model.Aeronaves.Add(new CondicionAeronavePdfItem { Modelo = tipo });
             }
 
             return model;
@@ -1032,27 +1031,21 @@ namespace CapaNegocio.Services
                 doc.Add(new Paragraph(" ", fuentePequena));
 
                 // 4. Flota / Equipos Autorizados
-                var tablaFlota = new PdfPTable(4) { WidthPercentage = 100 };
-                tablaFlota.SetWidths(new float[] { 25f, 25f, 25f, 25f });
+                var tablaFlota = new PdfPTable(1) { WidthPercentage = 100 };
                 AgregarFilaCabecera(tablaFlota, "3. FLOTA Y EQUIPOS AUTORIZADOS");
-                tablaFlota.AddCell(CrearCelda("Marca y Modelo", fuenteNegrita, true));
-                tablaFlota.AddCell(CrearCelda("Matrícula", fuenteNegrita, true));
-                tablaFlota.AddCell(CrearCelda("Número de Serie", fuenteNegrita, true));
-                tablaFlota.AddCell(CrearCelda("Configuración", fuenteNegrita, true));
+                tablaFlota.AddCell(CrearCelda("Tipo de aeronave", fuenteNegrita, true));
 
-                if (model.Aeronaves != null && model.Aeronaves.Any())
+                var modelos = (model.Aeronaves ?? new List<CondicionAeronavePdfItem>())
+                    .Where(a => a != null).Select(a => a.Modelo);
+                var tipos = TiposAeronaveCondicionesHelper.ObtenerTipos(modelos);
+                if (tipos.Count > 0)
                 {
-                    foreach (var aero in model.Aeronaves)
-                    {
-                        tablaFlota.AddCell(CrearCelda($"{aero.Marca} {aero.Modelo}", fuenteNormal, false));
-                        tablaFlota.AddCell(CrearCelda(aero.Matricula, fuenteNegrita, false));
-                        tablaFlota.AddCell(CrearCelda(aero.Serie, fuenteNormal, false));
-                        tablaFlota.AddCell(CrearCelda(aero.Configuracion, fuenteNormal, false));
-                    }
+                    foreach (var tipo in tipos)
+                        tablaFlota.AddCell(CrearCelda(tipo, fuenteNormal, false));
                 }
                 else
                 {
-                    var cAero = new PdfPCell(new Phrase("Aeronaves comerciales registradas en el expediente de certificación.", fuenteNormal)) { Colspan = 4, Padding = 5f };
+                    var cAero = new PdfPCell(new Phrase("Aeronaves comerciales registradas en el expediente de certificación.", fuenteNormal)) { Padding = 5f };
                     tablaFlota.AddCell(cAero);
                 }
 
@@ -1062,7 +1055,10 @@ namespace CapaNegocio.Services
                 // 5. Condiciones Aprobadas
                 var tablaCond = new PdfPTable(1) { WidthPercentage = 100 };
                 AgregarFilaCabecera(tablaCond, "4. CONDICIONES APROBADAS");
-                var cCond = new PdfPCell(new Phrase(model.CondicionesAprobadas ?? "Sin condiciones particulares registradas.", fuenteNormal))
+                var condiciones = (model.CondicionesAprobadas ?? "Sin condiciones particulares registradas.")
+                    .Split(new[] { "\r\n", "\n" }, StringSplitOptions.None)
+                    .Where(linea => !linea.StartsWith(PrefijoEquiposPredeterminados, StringComparison.Ordinal));
+                var cCond = new PdfPCell(new Phrase(string.Join("\n", condiciones), fuenteNormal))
                 {
                     Padding = 6f,
                     Border = Rectangle.BOX,

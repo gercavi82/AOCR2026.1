@@ -11,6 +11,8 @@ namespace CapaPresentacion.Models.ViewModels
         }
 
         public IList<RevisionDocumentalSolicitudRowViewModel> Solicitudes { get; set; }
+        public bool MostrarAccesoAceptados { get; set; }
+        public bool EsBandejaAceptados { get; set; }
         public int TotalSolicitudesPendientes { get; set; }
         public int TotalDocumentosPendientes { get; set; }
         public int TotalSolicitudesEnRevision { get; set; }

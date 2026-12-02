@@ -8,6 +8,7 @@ using System.Web.Mvc;
 using CapaDatos.Constants;
 using CapaDatos.DAOs;
 using CapaModelo;
+using CapaModelo.Common;
 using CapaModelo.DTOs;
 using CapaNegocio;
 using CapaNegocio.Interfaces;
@@ -129,49 +130,81 @@ namespace CapaPresentacion.Controllers
                 return new HttpStatusCodeResult(403, "No tiene permisos para acceder a la bandeja DIRCAV.");
             }
 
-            ViewBag.ActiveTab = tab ?? "documentacion";
+            var activeTab = (tab ?? "documentacion").Trim().ToLowerInvariant();
+            var tabsValidas = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
+            {
+                "documentacion", "designaciones", "informes", "condiciones", "remision", "devueltos", "historial"
+            };
+            if (!tabsValidas.Contains(activeTab))
+            {
+                activeTab = "documentacion";
+            }
+
+            ViewBag.ActiveTab = activeTab;
             ViewBag.ContadorDocumentacion = _bandejaService.ContarDocumentacionPendienteAceptacion();
             ViewBag.ContadorDesignaciones = _bandejaService.ContarDesignacionesPendientes();
             ViewBag.ContadorInformes = _bandejaService.ContarInformesPendientesRevision();
             ViewBag.ContadorCondiciones = _bandejaService.ContarCondicionesPendientesFirma();
             ViewBag.ContadorRemision = _bandejaService.ContarExpedientesPendientesRemisionDirdac();
 
-            var docPendiente = _bandejaService.ObtenerDocumentacionPendienteAceptacion();
-            if (docPendiente != null)
-            {
-                foreach (var item in docPendiente)
-                {
-                    try
-                    {
-                        item.Estaciones = _estacionService.ObtenerEstacionesPorSolicitud(
-                            item.CodigoSolicitud, item, _inspeccionDao.ListarPorSolicitud(item.CodigoSolicitud));
-                    }
-                    catch { }
-                }
-            }
-            ViewBag.DocumentacionPendiente = docPendiente;
+            ViewBag.DocumentacionPendiente = new List<SolicitudAOCR>();
+            ViewBag.DesignacionesPendientes = new List<SolicitudAOCR>();
+            ViewBag.DesignacionesFirmadas = new List<SolicitudAOCR>();
+            ViewBag.InformesDisponibles = new List<SolicitudAOCR>();
+            ViewBag.CondicionesPendientes = new List<AocrBandejaDocumentoRow>();
+            ViewBag.ExpedientesRemision = new List<BandejaAocrDirdacItemViewModel>();
+            ViewBag.ExpedientesDevueltos = new List<SolicitudAOCR>();
+            ViewBag.Historial = new List<SolicitudAOCR>();
 
-            var desigPendiente = _bandejaService.ObtenerDesignacionesPendientes();
-            if (desigPendiente != null)
+            if (activeTab == "documentacion")
             {
-                foreach (var item in desigPendiente)
+                var docPendiente = _bandejaService.ObtenerDocumentacionPendienteAceptacion()
+                    ?? new List<SolicitudAOCR>();
+                foreach (var item in docPendiente.Where(item => item != null))
                 {
-                    try
-                    {
-                        item.Estaciones = _estacionService.ObtenerEstacionesPorSolicitud(
-                            item.CodigoSolicitud, item, _inspeccionDao.ListarPorSolicitud(item.CodigoSolicitud));
-                    }
-                    catch { }
+                    item.Estaciones = _estacionService.ObtenerEstacionesPorSolicitud(
+                        item.CodigoSolicitud, item, _inspeccionDao.ListarPorSolicitud(item.CodigoSolicitud));
                 }
+                ViewBag.DocumentacionPendiente = docPendiente;
             }
-            ViewBag.DesignacionesPendientes = desigPendiente;
-
-            ViewBag.DesignacionesFirmadas = _bandejaService.ObtenerDesignacionesFirmadas();
-            ViewBag.InformesDisponibles = _bandejaService.ObtenerExpedientesConInformesDisponibles();
-            ViewBag.CondicionesPendientes = _bandejaService.ObtenerCondicionesPendientesFirma();
-            ViewBag.ExpedientesRemision = _bandejaService.ObtenerExpedientesPendientesRemisionDirdac();
-            ViewBag.ExpedientesDevueltos = _bandejaService.ObtenerExpedientesDevueltos();
-            ViewBag.Historial = _bandejaService.ObtenerHistorialGestionados();
+            else if (activeTab == "designaciones")
+            {
+                var desigPendiente = _bandejaService.ObtenerDesignacionesPendientes()
+                    ?? new List<SolicitudAOCR>();
+                foreach (var item in desigPendiente.Where(item => item != null))
+                {
+                    item.Estaciones = _estacionService.ObtenerEstacionesPorSolicitud(
+                        item.CodigoSolicitud, item, _inspeccionDao.ListarPorSolicitud(item.CodigoSolicitud));
+                }
+                ViewBag.DesignacionesPendientes = desigPendiente;
+                ViewBag.DesignacionesFirmadas = _bandejaService.ObtenerDesignacionesFirmadas()
+                    ?? new List<SolicitudAOCR>();
+            }
+            else if (activeTab == "informes")
+            {
+                ViewBag.InformesDisponibles = _bandejaService.ObtenerExpedientesConInformesDisponibles()
+                    ?? new List<SolicitudAOCR>();
+            }
+            else if (activeTab == "condiciones")
+            {
+                ViewBag.CondicionesPendientes = _bandejaService.ObtenerCondicionesPendientesFirma()
+                    ?? new List<AocrBandejaDocumentoRow>();
+            }
+            else if (activeTab == "remision")
+            {
+                ViewBag.ExpedientesRemision = _bandejaService.ObtenerExpedientesPendientesRemisionDirdac()
+                    ?? new List<BandejaAocrDirdacItemViewModel>();
+            }
+            else if (activeTab == "devueltos")
+            {
+                ViewBag.ExpedientesDevueltos = _bandejaService.ObtenerExpedientesDevueltos()
+                    ?? new List<SolicitudAOCR>();
+            }
+            else if (activeTab == "historial")
+            {
+                ViewBag.Historial = _bandejaService.ObtenerHistorialGestionados()
+                    ?? new List<SolicitudAOCR>();
+            }
 
             return View();
         }
@@ -751,11 +784,8 @@ namespace CapaPresentacion.Controllers
             var usuarioId = ObtenerUsuarioIdActual();
             try
             {
-                // Los paquetes finales se firman sobre el PDF vigente del flujo conjunto,
-                // no sobre el borrador del circuito historico independiente de CL.
                 var documentoFinal = new DocumentosFinalesWorkflowDAO().ObtenerVigente(id, "CONDICIONES_LIMITACIONES");
-                if (documentoFinal != null && documentoFinal.Bloqueado
-                    && string.Equals(documentoFinal.Estado, AocrEstadosProceso.PendienteFirmaCondicionesDcav, StringComparison.OrdinalIgnoreCase))
+                if (documentoFinal != null)
                 {
                     return RedirectToAction("Index", "FirmaAocr", new { solicitudId = id });
                 }

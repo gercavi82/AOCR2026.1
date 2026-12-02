@@ -46,7 +46,7 @@
                                 var esPdf = string.Equals(System.IO.Path.GetExtension(doc.NombreArchivo ?? string.Empty), ".pdf", System.StringComparison.OrdinalIgnoreCase);
                                 <tr>
                                     <td class="align-middle font-weight-bold">@doc.NombreArchivo</td>
-                                    <td class="align-middle"><span class="badge badge-info">@doc.TipoDocumento</span></td>
+                                    <td class="align-middle"><span class="badge badge-info">@((doc.TipoDocumento ?? string.Empty).Replace("CNAC", "DGAC"))</span></td>
                                     <td class="align-middle">@doc.FechaCarga?.ToString("dd/MM/yyyy HH:mm")</td>
                                     <td class="align-middle">@doc.UsuarioRegistro</td>
                                     <td class="text-center align-middle">

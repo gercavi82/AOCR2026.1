@@ -152,6 +152,33 @@ SELECT EXISTS (
             return resultado;
         }
 
+        public List<int> ObtenerSolicitudesConAceptacionesDeInspector(int usuarioId)
+        {
+            var solicitudes = new List<int>();
+            if (usuarioId <= 0) return solicitudes;
+
+            using (var cn = new NpgsqlConnection(ConnectionString))
+            {
+                cn.Open();
+                EnsureSchema(cn);
+                using (var cmd = new NpgsqlCommand(@"
+                    SELECT DISTINCT r.codigo_solicitud
+                    FROM aocr_tbrevision_documental r
+                    JOIN aocr_tbsolicitud s ON s.codigo_solicitud = r.codigo_solicitud
+                    WHERE r.codigo_usuario_revisor = @usuario
+                      AND s.deleted_at IS NULL
+                      AND UPPER(TRIM(r.decision)) IN ('ACEPTADO', 'ACEPTADO_SUBSANACION', 'APROBADO', 'VALIDADO')
+                    ORDER BY r.codigo_solicitud DESC;", cn))
+                {
+                    cmd.Parameters.AddWithValue("@usuario", usuarioId);
+                    using (var reader = cmd.ExecuteReader())
+                        while (reader.Read()) solicitudes.Add(reader.GetInt32(0));
+                }
+            }
+
+            return solicitudes;
+        }
+
         public List<int> ObtenerPendientesRevisionInspector(int codigoInspector)
         {
             return ObtenerPendientesRevisionInspector(

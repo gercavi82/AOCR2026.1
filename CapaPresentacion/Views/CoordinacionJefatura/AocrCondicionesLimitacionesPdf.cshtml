@@ -16,7 +16,8 @@
     Func<DateTime?, string> fecha = value => value.HasValue ? value.Value.ToString("dd/MM/yyyy", cultura) : "---";
     var logoFisico = Server.MapPath("~/Content/imganes/logo1.png");
     var logo = System.IO.File.Exists(logoFisico) ? new Uri(logoFisico).AbsoluteUri : Url.Content("~/Content/imganes/logo1.png");
-    var filas = aeronaves.ToList();
+    var filas = CapaNegocio.Helpers.TiposAeronaveCondicionesHelper.ObtenerTipos(
+        aeronaves.Where(a => a != null).Select(a => a.ModeloTipo), estacionesOperacion);
 }
 
 @section PdfHead {
@@ -101,8 +102,8 @@
                     foreach (var fila in filas)
                     {
                         <tr>
-                            <td>@val(fila.ModeloTipo)</td>
-                            @foreach(var estacion in estacionesOperacion) { <td class="center">@val(estacion.Codigo)</td> }
+                            <td>@val(fila)</td>
+                            @foreach(var estacion in estacionesOperacion) { <td class="center">@(estacion.AutorizaEquipo(fila) ? val(estacion.Codigo) : "---")</td> }
                         </tr>
                     }
                 }

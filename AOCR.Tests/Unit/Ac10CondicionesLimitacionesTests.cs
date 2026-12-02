@@ -271,6 +271,22 @@ namespace AOCR.Tests.Unit
         // CASO 6: Firma digital DIRCAV válida (Criptografía Real PKCS#12)
         // -------------------------------------------------------------
         [TestMethod]
+        public void PdfDeCondiciones_ConsolidaVariantesYOmiteMatriculas()
+        {
+            var modelo = CrearPdfModelPrueba();
+            modelo.Aeronaves.Add(new CondicionAeronavePdfItem { Modelo = "737-822", Matricula = "HC-PRUEBA" });
+            modelo.CondicionesAprobadas += "\n3. Equipos autorizados conforme a la flota inspeccionada: Boeing 737-822 (HC-PRUEBA)";
+            var bytes = new CondicionesLimitacionesService().GenerarPdfOficial(modelo);
+            using (var reader = new iTextSharp.text.pdf.PdfReader(bytes))
+            {
+                var texto = string.Join("\n", Enumerable.Range(1, reader.NumberOfPages)
+                    .Select(pagina => iTextSharp.text.pdf.parser.PdfTextExtractor.GetTextFromPage(reader, pagina)));
+                Assert.AreEqual(1, System.Text.RegularExpressions.Regex.Matches(texto, "B737-800").Count);
+                Assert.IsFalse(texto.Contains("737-822") || texto.Contains("HC-PRUEBA") || texto.Contains("HC-CDE"));
+            }
+        }
+
+        [TestMethod]
         public void Test06_FirmaDigitalDircavValida_CriptografiaITextSharpBouncyCastle()
         {
             var service = new CondicionesLimitacionesService();

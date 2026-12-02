@@ -88,6 +88,60 @@ WHERE r.codigo_informe=actual.codigo_informe AND r.firmado_inspector=TRUE AND UP
             } }
         }
 
+        public bool AprobarInformeDePaqueteEnFirma(int solicitudId, int inspeccionId, int informeId, int usuarioId,
+            string rolActivo, string usuario, string observacion)
+        {
+            if (usuarioId <= 0 || !AocrRolesInstitucionales.EsDircav(rolActivo))
+                throw new UnauthorizedAccessException("Solo DCAV puede aprobar el informe técnico.");
+
+            using (var cn = new NpgsqlConnection(_cs))
+            {
+                cn.Open();
+                using (var tx = cn.BeginTransaction())
+                {
+                    LockSolicitud(cn, tx, solicitudId);
+                    var condiciones = CargarDocumentoParaUpdate(cn, tx, solicitudId, TipoCondiciones);
+                    if (condiciones == null || !condiciones.Bloqueado || condiciones.Estado != AocrEstadosProceso.PendienteFirmaCondicionesDcav)
+                        return false;
+
+                    const string sql = @"
+UPDATE public.aocr_tbinforme_inspeccion i
+SET estado_informe=@aprobado, fecha_firma_2=NOW(), usuario_firma_2=@usuario,
+    updated_at=NOW(), updated_by=@usuario_id
+WHERE i.codigo_informe=@informe AND i.codigo_inspeccion=@inspeccion
+  AND EXISTS (SELECT 1 FROM public.aocr_tbinspeccion e WHERE e.codigo_inspeccion=i.codigo_inspeccion AND e.codigo_solicitud=@solicitud)
+  AND i.estado_informe IN ('PENDIENTE_REVISION_INFORME_DCAV','PENDIENTE_REVISION_INFORME_DIRDAC')
+  AND i.finalizado AND i.firmado_inspector
+  AND NULLIF(TRIM(i.ruta_documento_firmado), '') IS NOT NULL
+  AND i.codigo_informe = (
+      SELECT actual.codigo_informe FROM public.aocr_tbinforme_inspeccion actual
+      WHERE actual.codigo_inspeccion=i.codigo_inspeccion AND actual.estacion_id IS NOT DISTINCT FROM i.estacion_id
+      ORDER BY actual.version DESC, actual.codigo_informe DESC LIMIT 1
+  );";
+                    using (var cmd = new NpgsqlCommand(sql, cn, tx))
+                    {
+                        cmd.Parameters.AddWithValue("@aprobado", AocrEstadosProceso.InformeTecnicoAprobadoDcav);
+                        cmd.Parameters.AddWithValue("@usuario", usuario);
+                        cmd.Parameters.AddWithValue("@usuario_id", usuarioId);
+                        cmd.Parameters.AddWithValue("@informe", informeId);
+                        cmd.Parameters.AddWithValue("@inspeccion", inspeccionId);
+                        cmd.Parameters.AddWithValue("@solicitud", solicitudId);
+                        if (cmd.ExecuteNonQuery() != 1)
+                            throw new InvalidOperationException("El informe vigente de la estación cambió. Abra el expediente para revisar su estado.");
+                    }
+
+                    var detalle = "DCAV aprobó el informe técnico #" + informeId + ".";
+                    if (!string.IsNullOrWhiteSpace(observacion))
+                        detalle += " " + observacion;
+                    RegistrarEvento(cn, tx, "INFORME_APROBADO_DCAV:" + informeId, AocrEstadosProceso.InformeTecnicoAprobadoDcav,
+                        solicitudId, inspeccionId, usuarioId, rolActivo,
+                        AocrEstadosProceso.PendienteRevisionInformeDcav, AocrEstadosProceso.InformeTecnicoAprobadoDcav, detalle);
+                    tx.Commit();
+                    return true;
+                }
+            }
+        }
+
         private static void ValidarInformesPorEstacion(NpgsqlConnection cn, NpgsqlTransaction tx, int solicitudId)
         {
             // Locks follow the request lock; no report may change during the package transition.

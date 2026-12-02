@@ -1,0 +1,54 @@
+﻿@using System.Linq
+@model CapaPresentacion.Models.FirmaAocrInstitucionalViewModel
+@{ var d=Model.DatosDocumentales ?? new CapaModelo.DatosDocumentalesAocr(); }
+<p><strong>Tipo de trámite:</strong> @CapaNegocio.Services.DatosDocumentalesAocrReglas.TipoTramite(Model.TipoSolicitud)</p>
+<fieldset class="mb-3"><legend>Permiso de Operación DGAC y AOC de origen</legend>
+    <div class="firma-aocr__form-grid">
+        <label class="firma-aocr__field"><span>Número del permiso DGAC *</span>@Html.TextBox("DatosDocumentales.PermisoCnacNumero",d.PermisoCnacNumero,new{maxlength=150,required="required"})</label>
+        <label class="firma-aocr__field"><span>Emisión del permiso DGAC *</span>@Html.TextBox("DatosDocumentales.PermisoCnacEmision",d.PermisoCnacEmision.HasValue?d.PermisoCnacEmision.Value.ToString("yyyy-MM-dd"):"",new{type="date",required="required"})</label>
+        <label class="firma-aocr__field"><span>Vencimiento del permiso DGAC *</span>@Html.TextBox("DatosDocumentales.PermisoCnacVencimiento",d.PermisoCnacVencimiento.HasValue?d.PermisoCnacVencimiento.Value.ToString("yyyy-MM-dd"):"",new{type="date",required="required"})</label>
+        <label class="firma-aocr__field"><span>AOC vigente hasta *</span>@Html.TextBox("DatosDocumentales.AocVigenteHasta",d.AocVigenteHasta.HasValue?d.AocVigenteHasta.Value.ToString("yyyy-MM-dd"):"",new{type="date",required="required"})</label>
+        <label class="firma-aocr__field"><span>País de bandera / emitido por *</span>@Html.TextBox("DatosDocumentales.PaisBandera",d.PaisBandera,new{maxlength=100,required="required"})</label>
+        @if(Model.TipoSolicitud==2 || Model.TipoSolicitud==3) {
+            <label class="firma-aocr__field"><span>AOCR original que se renueva o modifica</span>@Html.DropDownList("DatosDocumentales.SolicitudOriginalId",Model.SolicitudesOriginales,Model.SolicitudesOriginales.Count==1?null:"Seleccione el certificado original")<small>Se conserva su número. Si hay un único original del explotador, se vincula automáticamente.</small></label>
+        }
+    </div>
+</fieldset>
+@foreach(var contacto in new[]{new{Titulo="Explotador: base principal de operaciones",Clave="Explotador",Valor=d.Explotador},new{Titulo="Gerente de Operaciones del EAE",Clave="GerenteOperaciones",Valor=d.GerenteOperaciones},new{Titulo="Representante Técnico del EAE",Clave="RepresentanteTecnico",Valor=d.RepresentanteTecnico},new{Titulo="Representante Legal en Ecuador",Clave="RepresentanteLegalEcuador",Valor=d.RepresentanteLegalEcuador}}) {
+    <fieldset class="mb-3"><legend>@contacto.Titulo</legend><div class="firma-aocr__form-grid">
+        <label class="firma-aocr__field"><span>Nombre *</span>@Html.TextBox("DatosDocumentales."+contacto.Clave+".Nombre",contacto.Valor.Nombre,new{maxlength=200,required="required"})</label>
+        <label class="firma-aocr__field"><span>Dirección *</span>@Html.TextBox("DatosDocumentales."+contacto.Clave+".Direccion",contacto.Valor.Direccion,new{maxlength=500,required="required"})</label>
+        <label class="firma-aocr__field"><span>Teléfono *</span>@Html.TextBox("DatosDocumentales."+contacto.Clave+".Telefono",contacto.Valor.Telefono,new{maxlength=60,type="tel",required="required"})</label>
+        <label class="firma-aocr__field"><span>Correo electrónico *</span>@Html.TextBox("DatosDocumentales."+contacto.Clave+".Correo",contacto.Valor.Correo,new{maxlength=254,type="email",required="required"})</label>
+    </div></fieldset>
+}
+<fieldset class="mb-3"><legend>Operación autorizada por estación</legend>
+    <p>Seleccione el equipo de vuelo y el tipo de operación autorizados en cada estación.</p>
+    <div class="firma-aocr__form-grid">
+    @for(var i=0;i<d.Estaciones.Count;i++) {
+        var op=d.Estaciones[i];
+        <fieldset class="firma-aocr__field" data-operacion-estacion="@op.EstacionCodigo"><legend>@op.EstacionCodigo *</legend>
+            @Html.Hidden("DatosDocumentales.Estaciones["+i+"].EstacionId",op.EstacionId)
+            <span>Equipo de Vuelo *</span>
+            <input type="hidden" name="DatosDocumentales.Estaciones[@i].EquiposVuelo" value="" />
+            @foreach (var equipo in Model.EquiposVueloDisponibles)
+            {
+                <label class="d-inline-block me-3">
+                    <input type="checkbox" style="width:auto; margin-right:.3rem;" name="DatosDocumentales.Estaciones[@i].EquiposVuelo" value="@equipo"
+                           checked="@(op.EquiposVuelo != null && op.AutorizaEquipo(equipo))" /> @equipo
+                </label>
+            }
+            @if (!Model.EquiposVueloDisponibles.Any()) { <small>No hay tipos de aeronave registrados en este trámite.</small> }
+            <span>Tipo de operación *</span>
+            @foreach (var codigo in new[] { "R", "NR", "RC", "ET", "A" })
+            {
+                <label class="d-inline-block me-3">
+                    <input type="checkbox" style="width:auto; margin-right:.3rem;" name="DatosDocumentales.Estaciones[@i].Codigos" value="@codigo"
+                           checked="@(op.Codigos.Contains(codigo))" /> @codigo
+                </label>
+            }
+
+        </fieldset>
+    }
+    </div>
+</fieldset>

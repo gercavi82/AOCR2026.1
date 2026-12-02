@@ -26,12 +26,13 @@
     var origenDocumentos = (Request.QueryString["origen"] ?? "revision-documental").Trim();
     var esModoVerDocumentacion = string.Equals(modoDocumentos, "ver", System.StringComparison.OrdinalIgnoreCase);
     var esModoRevisionDocumental = !esModoVerDocumentacion;
+    var esConsultaAceptados = ViewBag.EsConsultaAceptados as bool? ?? false;
     var esFaseInspectorDocumental = ViewBag.EsFaseInspectorDocumental as bool? ?? false;
     var operadoraContexto = (ViewBag.OperadoraEae ?? string.Empty).ToString().Trim();
     var documentos = Model ?? new List<Documento>();
     var solicitudNumero = (ViewBag.SolicitudNumero ?? solicitudIdTexto ?? string.Empty).ToString().Trim();
     var referenciaSolicitud = !string.IsNullOrWhiteSpace(solicitudNumero) ? solicitudNumero : solicitudIdTexto;
-    var tituloPaginaModulo = string.IsNullOrWhiteSpace(referenciaSolicitud)
+    var tituloPaginaModulo = esConsultaAceptados ? "Documentación aceptada - Solicitud AOCR " + referenciaSolicitud : string.IsNullOrWhiteSpace(referenciaSolicitud)
         ? (esModoVerDocumentacion ? "Documentación cargada" : "Revisión documental de la solicitud")
         : (esModoVerDocumentacion
             ? "Documentación cargada - Solicitud AOCR " + referenciaSolicitud
@@ -47,7 +48,9 @@
             : "Seguimiento documental del expediente sin acciones operativas habilitadas.");
     var bannerEyebrow = esModoVerDocumentacion ? "Consulta del expediente" : "Gestión documental";
     var bannerTitulo = esModoVerDocumentacion ? "Visualización sincronizada del expediente" : "Revisión documental sincronizada";
-    var bannerDescripcion = esModoVerDocumentacion
+    var bannerDescripcion = esConsultaAceptados
+        ? "Documentos vigentes aceptados por usted. Puede previsualizarlos y descargarlos."
+        : esModoVerDocumentacion
         ? "Todos los archivos de la solicitud se presentan en un formato de consulta estable, con vista previa y descarga, sin habilitar decisiones operativas."
         : (puedeRevisarDocumentos
             ? "Este espacio concentra la revisión documental del expediente con el mismo contexto visual del módulo de consulta, pero habilitando decisiones de aceptación y devolución."
@@ -64,9 +67,9 @@
         : (puedeRevisarDocumentos
             ? "La revisión utiliza el mismo expediente y habilita decisiones documentales antes de la inspección."
             : "La revisión conserva el contexto documental, pero no habilita acciones para este usuario.");
-    var tablaTitulo = esModoVerDocumentacion ? "Archivos del expediente" : "Bandeja de revisión documental";
+    var tablaTitulo = esConsultaAceptados ? "Archivos aceptados" : esModoVerDocumentacion ? "Archivos del expediente" : "Bandeja de revisión documental";
     var tablaSubtitulo = esModoVerDocumentacion
-        ? "Consulta histórica y descarga de documentos vigentes asociados a la solicitud."
+        ? (esConsultaAceptados ? "Consulte la decisión y el archivo de cada documento aceptado." : "Consulta histórica y descarga de documentos vigentes asociados a la solicitud.")
         : (puedeRevisarDocumentos
             ? "Documentos listos para decisión documental con trazabilidad de revisión."
             : "Consulta documental del expediente sin acciones operativas habilitadas.");
@@ -1676,11 +1679,11 @@
                                 data-version-activa="@versionActivaFila.ToString().ToLowerInvariant()"
                                 data-puede-revisar="@puedeRevisarFila.ToString().ToLowerInvariant()"
                                 data-doc-revision="@puedeRevisarFila.ToString().ToLowerInvariant()">
-                                <td class="documentos-table__cell aocr-review-cell-type" data-column-label="Tipo" title="@Html.AttributeEncode(doc.TipoDocumento ?? string.Empty)">
+                                <td class="documentos-table__cell aocr-review-cell-type" data-column-label="Tipo" title="@Html.AttributeEncode(tipoDocumentoVisible)">
                                     <span class="aocr-review-type-main">@Html.Encode(tipoDocumentoVisible)</span>
                                     @if (!string.IsNullOrWhiteSpace(tipoDocumentoCodigo) && !string.Equals(tipoDocumentoCodigo, "OTRO", System.StringComparison.OrdinalIgnoreCase))
                                     {
-                                        <span class="aocr-review-type-meta">@Html.Encode(tipoDocumentoCodigo.Replace("_", " "))</span>
+                                        <span class="aocr-review-type-meta">@Html.Encode(tipoDocumentoCodigo.Replace("_", " ").Replace("CNAC", "DGAC"))</span>
                                     }
                                 </td>
                                 <td class="documentos-table__cell aocr-col-operadora" data-column-label="Operadora / EAE">@(string.IsNullOrWhiteSpace(operadoraFila) ? "-" : Html.Encode(operadoraFila))</td>
@@ -1782,7 +1785,7 @@
                             @Html.Partial("_EmptyState", null, new ViewDataDictionary {
                                 { "Icon", "fas fa-folder-open" },
                                 { "Title", "Sin documentos" },
-                                { "Description", "No hay documentos cargados para esta solicitud." }
+                                { "Description", esConsultaAceptados ? "No hay documentos vigentes aceptados por usted en esta solicitud." : "No hay documentos cargados para esta solicitud." }
                             })
                         </td></tr>
                     }
@@ -1838,7 +1841,7 @@
                                 <div class="aocr-review-card-title">@Html.Encode(tipoDocumentoVisible)</div>
                                 @if (!string.IsNullOrWhiteSpace(tipoDocumentoCodigo) && !string.Equals(tipoDocumentoCodigo, "OTRO", System.StringComparison.OrdinalIgnoreCase))
                                 {
-                                    <small class="text-muted">@Html.Encode(tipoDocumentoCodigo.Replace("_", " "))</small>
+                                    <small class="text-muted">@Html.Encode(tipoDocumentoCodigo.Replace("_", " ").Replace("CNAC", "DGAC"))</small>
                                 }
                             </div>
                             <span class="@(esDocumentoSoloConsultaFila ? "badge bg-info text-dark" : badgeFila) aocr-status-badge">@(esDocumentoSoloConsultaFila ? "Solo consulta" : estadoFilaVisible)</span>
@@ -1946,7 +1949,7 @@
                     @Html.Partial("_EmptyState", null, new ViewDataDictionary {
                         { "Icon", "fas fa-folder-open" },
                         { "Title", "Sin documentos" },
-                        { "Description", "No hay documentos cargados para esta solicitud." }
+                        { "Description", esConsultaAceptados ? "No hay documentos vigentes aceptados por usted en esta solicitud." : "No hay documentos cargados para esta solicitud." }
                     })
                 </article>
             }

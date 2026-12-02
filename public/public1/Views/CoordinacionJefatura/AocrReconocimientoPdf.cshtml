@@ -81,8 +81,8 @@
                 <div class="xl" style="margin-top:4mm;">CIVIL AVIATION<br />GENERAL DIRECTORATE</div>
             </div>
             <div class="cell center" style="width:34%;">
-                <div class="section-head" style="margin-top:2mm;">PERMISO OPERACION CNAC</div>
-                <div class="xl">CNAC OPERATION PERMIT</div>
+                <div class="section-head" style="margin-top:2mm;">PERMISO OPERACION DGAC</div>
+                <div class="xl">DGAC OPERATION PERMIT</div>
                 <div class="field-space">@val(datos.PermisoCnacNumero)</div>
                 <div class="section-head" style="margin-top:4mm;">Fecha de Emision <span class="subtitle">/ Date of issue:</span></div>
                 <div class="field-space">@fecha(datos.PermisoCnacEmision)</div>
@@ -94,6 +94,8 @@
             <div class="cell" style="width:35%;">
                 <div class="section-head">AOCR #:</div>
                 <div class="field-space">@val(Model != null ? Model.NumeroAocr : null)</div>
+                <div class="bold" style="margin-top:1mm;">Otorgado en base al AOC No. @aocOriginal<br />emitido por @val(Model != null ? Model.EstadoOtorgante : null)</div>
+                <div class="small">Issued based on the original AOC granted by (State of the Operator)</div>
                 <div class="section-head" style="margin-top:4mm;">Fecha de Vencimiento:</div>
                 <div class="small">/ Expiry date</div>
                 <div class="field-space">@fecha(Model.FechaVencimiento)</div>

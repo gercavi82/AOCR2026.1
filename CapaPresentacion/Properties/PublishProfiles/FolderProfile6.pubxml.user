@@ -29,40 +29,40 @@
       <publishTime>07/31/2025 11:19:54</publishTime>
     </File>
     <File Include="bin/CapaDatos.dll">
-      <publishTime>11/30/2026 11:20:35</publishTime>
+      <publishTime>12/02/2026 08:31:36</publishTime>
     </File>
     <File Include="bin/CapaDatos.dll.config">
       <publishTime>06/23/2026 16:43:06</publishTime>
     </File>
     <File Include="bin/CapaDatos.pdb">
-      <publishTime>11/30/2026 11:20:35</publishTime>
+      <publishTime>12/02/2026 08:31:36</publishTime>
     </File>
     <File Include="bin/CapaModelo.dll">
-      <publishTime>11/16/2026 08:44:57</publishTime>
+      <publishTime>12/02/2026 08:31:34</publishTime>
     </File>
     <File Include="bin/CapaModelo.pdb">
-      <publishTime>11/16/2026 08:44:57</publishTime>
+      <publishTime>12/02/2026 08:31:34</publishTime>
     </File>
     <File Include="bin/CapaNegocio.dll">
-      <publishTime>11/30/2026 11:20:37</publishTime>
+      <publishTime>12/02/2026 08:31:38</publishTime>
     </File>
     <File Include="bin/CapaNegocio.dll.config">
       <publishTime>06/23/2026 16:43:06</publishTime>
     </File>
     <File Include="bin/CapaNegocio.pdb">
-      <publishTime>11/30/2026 11:20:37</publishTime>
+      <publishTime>12/02/2026 08:31:38</publishTime>
     </File>
     <File Include="bin/CapaPresentacion.dll">
-      <publishTime>11/30/2026 11:20:39</publishTime>
+      <publishTime>12/02/2026 08:31:40</publishTime>
     </File>
     <File Include="bin/CapaPresentacion.pdb">
-      <publishTime>11/30/2026 11:20:39</publishTime>
+      <publishTime>12/02/2026 08:31:40</publishTime>
     </File>
     <File Include="bin/ClassLibrary1.dll">
-      <publishTime>10/19/2026 19:30:13</publishTime>
+      <publishTime>12/02/2026 08:31:34</publishTime>
     </File>
     <File Include="bin/ClassLibrary1.pdb">
-      <publishTime>10/19/2026 19:30:13</publishTime>
+      <publishTime>12/02/2026 08:31:34</publishTime>
     </File>
     <File Include="bin/ClosedXML.dll">
       <publishTime>07/18/2024 09:16:16</publishTime>
@@ -7880,7 +7880,7 @@
       <publishTime>10/12/2026 11:23:03</publishTime>
     </File>
     <File Include="Scripts/aocr-lv-eae-flujo-automatico.js">
-      <publishTime>10/21/2026 13:58:54</publishTime>
+      <publishTime>12/01/2026 14:56:37</publishTime>
     </File>
     <File Include="Scripts/aocr-lv-eae-validacion.js">
       <publishTime>11/30/2026 11:09:21</publishTime>
@@ -7937,7 +7937,7 @@
       <publishTime>01/26/2026 21:21:22</publishTime>
     </File>
     <File Include="Scripts/firma-aocr.js">
-      <publishTime>10/27/2026 16:16:42</publishTime>
+      <publishTime>12/01/2026 15:56:28</publishTime>
     </File>
     <File Include="Scripts/jquery-3.6.4.js">
       <publishTime>01/27/2026 12:12:46</publishTime>
@@ -8042,7 +8042,7 @@
       <publishTime>10/13/2026 10:26:49</publishTime>
     </File>
     <File Include="Views/Certificado/CertificadoAOCR.cshtml">
-      <publishTime>10/27/2026 08:52:10</publishTime>
+      <publishTime>12/01/2026 10:47:28</publishTime>
     </File>
     <File Include="Views/Certificado/Detalle.cshtml">
       <publishTime>05/06/2026 09:02:27</publishTime>
@@ -8072,10 +8072,10 @@
       <publishTime>06/05/2026 10:57:07</publishTime>
     </File>
     <File Include="Views/CoordinacionJefatura/AocrCondicionesLimitacionesPdf.cshtml">
-      <publishTime>11/17/2026 14:55:18</publishTime>
+      <publishTime>12/01/2026 14:35:59</publishTime>
     </File>
     <File Include="Views/CoordinacionJefatura/AocrReconocimientoPdf.cshtml">
-      <publishTime>11/17/2026 14:55:18</publishTime>
+      <publishTime>12/01/2026 10:42:49</publishTime>
     </File>
     <File Include="Views/CoordinacionJefatura/DashboardInspeccion.cshtml">
       <publishTime>11/30/2026 10:39:42</publishTime>
@@ -8129,7 +8129,7 @@
       <publishTime>06/05/2026 10:35:55</publishTime>
     </File>
     <File Include="Views/Dircav/Bandeja.cshtml">
-      <publishTime>11/17/2026 15:15:01</publishTime>
+      <publishTime>12/01/2026 15:45:37</publishTime>
     </File>
     <File Include="Views/Dircav/Detalle.cshtml">
       <publishTime>10/22/2026 16:43:08</publishTime>
@@ -8168,10 +8168,10 @@
       <publishTime>02/18/2026 15:34:15</publishTime>
     </File>
     <File Include="Views/Documento/Lista.cshtml">
-      <publishTime>11/27/2026 16:10:28</publishTime>
+      <publishTime>12/01/2026 11:10:37</publishTime>
     </File>
     <File Include="Views/Documento/RevisarDocumentos.cshtml">
-      <publishTime>06/05/2026 12:40:30</publishTime>
+      <publishTime>12/01/2026 10:43:30</publishTime>
     </File>
     <File Include="Views/Documento/Subir.cshtml">
       <publishTime>03/26/2026 11:13:33</publishTime>
@@ -8204,13 +8204,13 @@
       <publishTime>03/17/2026 09:32:01</publishTime>
     </File>
     <File Include="Views/FirmaAocr/Index.cshtml">
-      <publishTime>11/16/2026 08:37:39</publishTime>
+      <publishTime>12/01/2026 15:56:28</publishTime>
     </File>
     <File Include="Views/FirmaAocr/PaquetesCoordinador.cshtml">
-      <publishTime>10/22/2026 16:27:15</publishTime>
+      <publishTime>12/01/2026 11:54:30</publishTime>
     </File>
     <File Include="Views/FirmaAocr/_DatosDocumentales.cshtml">
-      <publishTime>11/16/2026 08:40:52</publishTime>
+      <publishTime>12/01/2026 14:19:04</publishTime>
     </File>
     <File Include="Views/Hallazgo/Crear.cshtml">
       <publishTime>03/11/2026 10:52:44</publishTime>
@@ -8226,6 +8226,9 @@
     </File>
     <File Include="Views/Historial/_HistorialEstados.cshtml">
       <publishTime>03/17/2026 09:32:01</publishTime>
+    </File>
+    <File Include="Views/HistorialEstado/PorSolicitud.cshtml">
+      <publishTime>12/02/2026 08:25:22</publishTime>
     </File>
     <File Include="Views/Home/About.cshtml">
       <publishTime>01/28/2026 10:36:51</publishTime>
@@ -8261,7 +8264,7 @@
       <publishTime>06/05/2026 11:11:46</publishTime>
     </File>
     <File Include="Views/Inspeccion/Detalle.cshtml">
-      <publishTime>11/27/2026 16:24:10</publishTime>
+      <publishTime>12/01/2026 14:46:45</publishTime>
     </File>
     <File Include="Views/Inspeccion/DocumentosFinales.cshtml">
       <publishTime>09/04/2026 09:58:36</publishTime>
@@ -8270,7 +8273,7 @@
       <publishTime>06/05/2026 12:40:30</publishTime>
     </File>
     <File Include="Views/Inspeccion/Index.cshtml">
-      <publishTime>06/29/2026 14:27:59</publishTime>
+      <publishTime>12/01/2026 14:46:45</publishTime>
     </File>
     <File Include="Views/Inspeccion/InformeTecnicoFirmaPreview.cshtml">
       <publishTime>06/05/2026 12:40:30</publishTime>
@@ -8312,7 +8315,7 @@
       <publishTime>04/28/2026 11:22:03</publishTime>
     </File>
     <File Include="Views/Inspeccion/_ListaVerificacionOperacionalEaePanel.cshtml">
-      <publishTime>10/22/2026 08:37:54</publishTime>
+      <publishTime>12/01/2026 14:56:37</publishTime>
     </File>
     <File Include="Views/ListaVerificacion/PdfListaVerificacionEaeOficial.cshtml">
       <publishTime>10/22/2026 08:56:02</publishTime>
@@ -8390,7 +8393,7 @@
       <publishTime>02/19/2026 16:06:49</publishTime>
     </File>
     <File Include="Views/RevisionDocumental/Index.cshtml">
-      <publishTime>07/20/2026 11:59:55</publishTime>
+      <publishTime>12/01/2026 14:46:45</publishTime>
     </File>
     <File Include="Views/Rol/AsignarPermisos.cshtml">
       <publishTime>03/04/2026 13:58:47</publishTime>
@@ -8537,7 +8540,7 @@
       <publishTime>07/14/2026 10:05:30</publishTime>
     </File>
     <File Include="Views/SolicitudAOCR/Detalle.cshtml">
-      <publishTime>11/27/2026 14:43:07</publishTime>
+      <publishTime>12/01/2026 10:43:30</publishTime>
     </File>
     <File Include="Views/SolicitudAOCR/FormularioEmisionAOCR.cshtml">
       <publishTime>06/05/2026 12:50:52</publishTime>
@@ -8567,7 +8570,7 @@
       <publishTime>09/08/2026 10:59:08</publishTime>
     </File>
     <File Include="Views/SolicitudAOCR/Subsanar.cshtml">
-      <publishTime>11/27/2026 15:52:24</publishTime>
+      <publishTime>12/01/2026 10:43:30</publishTime>
     </File>
     <File Include="Views/SolicitudAOCR/_CreateModal.cshtml">
       <publishTime>10/12/2026 11:23:03</publishTime>
@@ -8576,7 +8579,7 @@
       <publishTime>05/20/2026 20:44:20</publishTime>
     </File>
     <File Include="Views/SolicitudAOCR/_FormularioEmisionAOCR.cshtml">
-      <publishTime>10/12/2026 11:23:03</publishTime>
+      <publishTime>12/01/2026 10:42:49</publishTime>
     </File>
     <File Include="Views/SolicitudAOCR/_FormularioEmisionAOCR_REVISION.md">
       <publishTime>01/19/2026 11:29:45</publishTime>
@@ -8591,7 +8594,7 @@
       <publishTime>06/08/2026 09:24:36</publishTime>
     </File>
     <File Include="Views/Tecnico/Index.cshtml">
-      <publishTime>11/13/2026 16:12:04</publishTime>
+      <publishTime>12/01/2026 10:04:14</publishTime>
     </File>
     <File Include="Views/Usuario/Crear.cshtml">
       <publishTime>01/28/2026 10:36:51</publishTime>
@@ -8633,7 +8636,7 @@
       <publishTime>01/28/2026 10:52:54</publishTime>
     </File>
     <File Include="Web.config">
-      <publishTime>11/30/2026 11:21:36</publishTime>
+      <publishTime>12/02/2026 08:32:42</publishTime>
     </File>
   </ItemGroup>
 </Project>

@@ -70,6 +70,11 @@ namespace CapaPresentacion.Controllers
 
                 int usuarioId;
                 var tieneUsuario = TryObtenerUsuarioActualId(out usuarioId);
+                var modoNormalizado = (modo ?? string.Empty).Trim();
+                var esConsultaAceptados = string.Equals(modoNormalizado, "aceptados", StringComparison.OrdinalIgnoreCase);
+                if (esConsultaAceptados && (!tieneUsuario || !AocrRolesInstitucionales.EsInspector(Convert.ToString(Session["Rol"]))))
+                    return new HttpStatusCodeResult(HttpStatusCode.Forbidden);
+
                 if (tieneUsuario
                     && solicitud.CodigoUsuario == usuarioId
                     && !string.IsNullOrWhiteSpace(CompaniaActivaSessionHelper.ObtenerCodigo(Session)))
@@ -86,15 +91,26 @@ namespace CapaPresentacion.Controllers
                 Inspeccion inspeccionVinculada;
                 string rolesActuales;
                 var puedeVer = PuedeVerDocumentosSolicitud(solicitud, tieneUsuario ? usuarioId : 0, out inspeccionVinculada, out rolesActuales);
+                if (esConsultaAceptados && !puedeVer) return new HttpStatusCodeResult(HttpStatusCode.Forbidden);
 
                 var documentos = ObtenerDocumentosVigentesParaListado(_documentoBL.ObtenerPorSolicitud(solicitudId), solicitud);
-                AplicarContextoRevisionDocumental(documentos, solicitud);
+                if (esConsultaAceptados)
+                {
+                    var ultimasRevisiones = _solicitudAocrInfraBL.ObtenerUltimosDetallesRevisionPorSolicitud(solicitudId);
+                    documentos = documentos.Where(doc => RevisionDocumentalDisplayHelper.ShouldIncludeInRevisionDocumental(doc.TipoDocumento)
+                        && ultimasRevisiones.TryGetValue(doc.CodigoDocumento, out var revision)
+                        && RevisionDocumentalDisplayHelper.FueAceptadoPorInspector(revision, usuarioId)).ToList();
+                    AplicarContextoRevisionDocumental(documentos, solicitud, ultimasRevisiones);
+                }
+                else
+                {
+                    AplicarContextoRevisionDocumental(documentos, solicitud);
+                }
                 var estadoSolicitudNormalizado = EstadoSolicitud.Normalizar(solicitud.Estado ?? string.Empty);
-                var revisionesDocumentales = _solicitudAocrInfraBL.ObtenerUltimasRevisionesPorSolicitud(solicitudId);
+                var revisionesDocumentales = esConsultaAceptados ? null : _solicitudAocrInfraBL.ObtenerUltimasRevisionesPorSolicitud(solicitudId);
                 var esPropietarioRt = tieneUsuario && solicitud.CodigoUsuario == usuarioId;
                 var esModoSubsanacionRt = esPropietarioRt
                     && DocumentoSubsanacionService.SolicitudPermiteSubsanacionRt(estadoSolicitudNormalizado);
-                var modoNormalizado = (modo ?? string.Empty).Trim();
                 var esConsultaExplicita = string.Equals(modoNormalizado, "ver", StringComparison.OrdinalIgnoreCase)
                     && string.Equals((origen ?? string.Empty).Trim(), "consulta-bloqueados", StringComparison.OrdinalIgnoreCase);
 
@@ -137,7 +153,7 @@ namespace CapaPresentacion.Controllers
                 var esModoVerDocumentacion = !esModoRevisionDocumental;
                 var puedeRevisar = esModoRevisionDocumental && PuedeRevisarDocumentosSolicitud(solicitud, tieneUsuario ? usuarioId : 0, inspeccionVinculada);
                 var puedeReabrir = esModoRevisionDocumental && PuedeReabrirRevisionDocumental(solicitud, tieneUsuario ? usuarioId : 0);
-                var puedeRevisarEnModoRevision = PuedeRevisarDocumentosSolicitud(solicitud, tieneUsuario ? usuarioId : 0, inspeccionVinculada);
+                var puedeRevisarEnModoRevision = !esConsultaAceptados && PuedeRevisarDocumentosSolicitud(solicitud, tieneUsuario ? usuarioId : 0, inspeccionVinculada);
 
                 System.Diagnostics.Trace.TraceInformation(
                     "[DOC_SOLICITUD] solicitudId=" + solicitudId +
@@ -157,7 +173,7 @@ namespace CapaPresentacion.Controllers
                     return new HttpStatusCodeResult(HttpStatusCode.Forbidden, "No tiene permisos para ver los documentos de esta solicitud.");
                 }
 
-                if (esModoVerDocumentacion && new RevisionDocumentalService().ObtenerEstadoFaseDocumental(solicitudId).DocumentacionAprobada)
+                if (esModoVerDocumentacion && !esConsultaAceptados && new RevisionDocumentalService().ObtenerEstadoFaseDocumental(solicitudId).DocumentacionAprobada)
                 {
                     // La aceptacion de fase se proyecta solo en consulta; no altera decisiones ni auditoria.
                     foreach (var doc in documentos.Where(d => d != null))
@@ -177,11 +193,12 @@ namespace CapaPresentacion.Controllers
                 ViewBag.SolicitudId = solicitudId;
                 ViewBag.CodigoInspeccion = inspeccionVinculada != null ? (int?)inspeccionVinculada.CodigoInspeccion : null;
                 ViewBag.PuedeRevisarDocumentos = puedeRevisar;
-                ViewBag.DocumentacionAceptadaParaPlanificar =
+                ViewBag.DocumentacionAceptadaParaPlanificar = !esConsultaAceptados &&
                     new RevisionDocumentalService().PuedeRegistrarPlanificacionDocumental(solicitudId);
                 ViewBag.PuedeReabrirDocumentos = puedeReabrir;
                 ViewBag.ModoDocumentos = esModoRevisionDocumental ? "revision" : "ver";
-                ViewBag.EsFaseInspectorDocumental = _solicitudAocrInfraBL.RequiereDecisionDocumentalInspector(solicitudId);
+                ViewBag.EsConsultaAceptados = esConsultaAceptados;
+                ViewBag.EsFaseInspectorDocumental = esConsultaAceptados || _solicitudAocrInfraBL.RequiereDecisionDocumentalInspector(solicitudId);
                 ViewBag.OperadoraEae = ObtenerOperadoraEaeVisible(solicitud);
                 ViewData["SolicitudId"] = solicitudId;
 
@@ -190,7 +207,13 @@ namespace CapaPresentacion.Controllers
                     ViewBag.CodigoInspeccion = inspeccionId.Value;
                 }
 
-                var volver = ResolverUrlRetornoDocumentos(origen, solicitudId, inspeccionId);
+                var volver = esConsultaAceptados
+                    ? new DocumentoRetornoNavegacion
+                    {
+                        Url = Url.Action("Index", "RevisionDocumental", new { bandeja = "aceptados" }),
+                        Texto = "Volver a documentación aceptada"
+                    }
+                    : ResolverUrlRetornoDocumentos(origen, solicitudId, inspeccionId);
                 ViewBag.VolverUrl = volver.Url;
                 ViewBag.VolverTexto = volver.Texto;
                 ViewBag.SolicitudNumero = solicitud.NumeroSolicitud ?? solicitudId.ToString();
@@ -199,6 +222,7 @@ namespace CapaPresentacion.Controllers
                 ViewBag.RevisionesDocumentales = revisionesDocumentales;
                 ViewBag.EstadoSolicitudNormalizado = estadoSolicitudNormalizado;
                 ViewBag.MostrarAvisoRevisionDocumental = esModoVerDocumentacion
+                    && !esConsultaAceptados
                     && !esModoSubsanacionRt
                     && puedeRevisarEnModoRevision;
                 ViewBag.UrlRevisionDocumentalActiva = Url.Action(
@@ -1493,7 +1517,8 @@ namespace CapaPresentacion.Controllers
                 .ToList();
         }
 
-        private void AplicarContextoRevisionDocumental(IEnumerable<Documento> documentos, SolicitudAOCR solicitud)
+        private void AplicarContextoRevisionDocumental(IEnumerable<Documento> documentos, SolicitudAOCR solicitud,
+            Dictionary<int, RevisionDocumentalDetalle> revisionesConsulta = null)
         {
             var lista = (documentos ?? Enumerable.Empty<Documento>())
                 .Where(d => d != null && d.CodigoDocumento > 0)
@@ -1504,10 +1529,10 @@ namespace CapaPresentacion.Controllers
                 return;
             }
 
-            var faseInspector = _solicitudAocrInfraBL.RequiereDecisionDocumentalInspector(solicitud.CodigoSolicitud);
-            var revisiones = faseInspector
+            var faseInspector = revisionesConsulta != null || _solicitudAocrInfraBL.RequiereDecisionDocumentalInspector(solicitud.CodigoSolicitud);
+            var revisiones = revisionesConsulta ?? (faseInspector
                 ? _solicitudAocrInfraBL.ObtenerUltimosDetallesRevisionInspectorPorSolicitud(solicitud.CodigoSolicitud)
-                : _solicitudAocrInfraBL.ObtenerUltimosDetallesRevisionPorSolicitud(solicitud.CodigoSolicitud);
+                : _solicitudAocrInfraBL.ObtenerUltimosDetallesRevisionPorSolicitud(solicitud.CodigoSolicitud));
             var operadora = ObtenerOperadoraEaeVisible(solicitud);
 
             foreach (var documento in lista)
@@ -1527,7 +1552,9 @@ namespace CapaPresentacion.Controllers
                 RevisionDocumentalDetalle revision;
                 if (revisiones != null && revisiones.TryGetValue(documento.CodigoDocumento, out revision) && revision != null)
                 {
-                    documento.DecisionRevision = NormalizarDecisionRevision(revision.Decision);
+                    documento.DecisionRevision = revisionesConsulta != null
+                        ? EstadoDocumentoInstitucional.Aceptado
+                        : NormalizarDecisionRevision(revision.Decision);
                     documento.ObservacionRevision = NormalizarTextoVisible(string.IsNullOrWhiteSpace(revision.Observacion)
                         ? documento.Observaciones
                         : revision.Observacion);

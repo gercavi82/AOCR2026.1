@@ -56,6 +56,7 @@ namespace CapaPresentacion.Controllers
                 var contextoPaquete=WorkflowService.CargarContexto(solicitudId);
                 ViewBag.VersionPaquete=Math.Max(contextoPaquete.DocumentoReconocimiento?.VersionConcurrencia??0,contextoPaquete.DocumentoCondiciones?.VersionConcurrencia??0);
                 FirmaAocrActiveRoleViewPolicy.Aplicar(model, permisos);
+                ViewBag.MostrarRevisionInformesDcav = permisos.EsDcavRol && model != null && !model.InformeAprobado;
                 if (model != null && permisos.EsInspectorRol)
                 {
                     var contextoInspector = WorkflowService.CargarContexto(solicitudId);
@@ -192,8 +193,11 @@ namespace CapaPresentacion.Controllers
                 }
 
                 var datosDocumentales=request.DatosDocumentales ?? new DatosDocumentalesAocr();
+                foreach (var estacion in datosDocumentales.Estaciones ?? new System.Collections.Generic.List<OperacionEstacionDocumentalAocr>())
+                    if (estacion != null && estacion.EquiposVuelo == null) estacion.EquiposVuelo = new string[0];
                 var estacionesDocumentales=new SolicitudEstacionDAO().ListarPorSolicitud(solicitudId);
-                var erroresDocumentales=DatosDocumentalesAocrReglas.Validar(datosDocumentales,estacionesDocumentales,false);
+                var erroresDocumentales=DatosDocumentalesAocrReglas.Validar(datosDocumentales,estacionesDocumentales,false,
+                    contextoGuardar.Documento.AeronavesCondiciones.Select(a => a.ModeloTipo));
                 if(erroresDocumentales.Count>0) return JsonCamposFaltantes(solicitudId,erroresDocumentales);
                 new CertificadoDAO().GuardarDatosDocumentales(solicitudId,datosDocumentales,ObtenerUsuarioActualId());
 
@@ -349,16 +353,23 @@ namespace CapaPresentacion.Controllers
         [ValidateAntiForgeryToken]
         public ActionResult FinalizarDocumentosYEnviarParaFirma(int solicitudId)
         {
+            var usuarioId = ObtenerUsuarioActualId();
+            CapaNegocio.LogBL.RegistrarInfo("[DOCUMENTOS_FINALES][ENVIO_COORDINADOR_IN] SolicitudId=" + solicitudId,
+                "FirmaAocrController", usuarioId);
+
             if (!EsRolInspectorActivo() || !_authorizationService.UsuarioPuedeGenerar(User))
-                return JsonError(403, "Solo el Inspector asignado puede ejecutar el envio conjunto.", solicitudId);
+                return RechazarEnvioCoordinador(solicitudId, usuarioId, 403, "Solo el Inspector asignado puede ejecutar el envío conjunto.");
 
             var contexto = WorkflowService.CargarContexto(solicitudId);
             if (contexto == null || contexto.Inspeccion == null)
-                return JsonError(404, "No existe una inspeccion vigente para el expediente.", solicitudId);
+                return RechazarEnvioCoordinador(solicitudId, usuarioId, 404, "No existe una inspección vigente para el expediente.");
             if (!EsSolicitudAsignadaAlInspectorActivo(solicitudId))
-                return JsonError(403, "Solo el Inspector asignado puede enviar estos documentos.", solicitudId);
+                return RechazarEnvioCoordinador(solicitudId, usuarioId, 403, "Solo el Inspector asignado puede enviar estos documentos.");
             if (!EsExpedientePendienteDelInspectorActivo(solicitudId))
-                return JsonError(409, "El expediente ya no está habilitado para enviar documentos finales.", solicitudId);
+                return RechazarEnvioCoordinador(solicitudId, usuarioId, 409, "El expediente ya no está habilitado para enviar documentos finales.");
+            if (contexto.CamposFaltantes != null && contexto.CamposFaltantes.Count > 0)
+                return RechazarEnvioCoordinador(solicitudId, usuarioId, 400,
+                    "Complete los datos antes de enviar. Faltan: " + string.Join(", ", contexto.CamposFaltantes) + ".");
 
             var baseUrl = Request != null && Request.Url != null
                 ? Request.Url.GetLeftPart(UriPartial.Authority) + (Request.ApplicationPath == "/" ? string.Empty : Request.ApplicationPath)
@@ -405,12 +416,35 @@ namespace CapaPresentacion.Controllers
             });
         }
 
+        private ActionResult RechazarEnvioCoordinador(int solicitudId, int usuarioId, int codigoHttp, string mensaje)
+        {
+            CapaNegocio.LogBL.RegistrarError("[DOCUMENTOS_FINALES][ENVIO_COORDINADOR_RECHAZADO] SolicitudId=" + solicitudId
+                + "; CodigoHttp=" + codigoHttp, mensaje, "FirmaAocrController", usuarioId);
+
+            if (Request != null && Request.IsAjaxRequest()) return JsonError(codigoHttp, mensaje, solicitudId);
+
+            if (codigoHttp == 403 || codigoHttp == 404) return new HttpStatusCodeResult(codigoHttp, mensaje);
+
+            TempData["FirmaAocrMensaje"] = mensaje;
+            TempData["FirmaAocrMensajeOk"] = false;
+            return RedirectToAction("Index", new { solicitudId });
+        }
+
         [HttpGet]
         public ActionResult PaquetesCoordinador()
         {
-            if(!ObtenerPermisosRolActivo().EsCoordinadorRol) return new HttpStatusCodeResult(403);
-            var solicitudes=new SolicitudAOCRDAO().ObtenerTodos().Where(s=>s.Estado==AocrEstadosProceso.DocumentosFinalesCoordinador).ToList();
-            return View(solicitudes);
+            if (!ObtenerPermisosRolActivo().EsCoordinadorRol) return new HttpStatusCodeResult(403);
+
+            var expedientesTecnicos = new CoordinacionBandejaService()
+                .ObtenerExpedientesConDocumentosTecnicosFirmados();
+            var solicitudes = new SolicitudAOCRDAO().ObtenerTodos().Where(s => !s.DeletedAt.HasValue).ToList();
+            var estados = new AocrProcesoEstadoDAO().ObtenerEstadosActivosPorSolicitud(solicitudes.Select(s => s.CodigoSolicitud));
+            var recibidos = solicitudes.Where(s => estados.TryGetValue(s.CodigoSolicitud, out var estado)
+                && estado == AocrEstadosProceso.DocumentosFinalesCoordinador).ToList();
+
+            ViewBag.ExpedientesDocumentosTecnicos = expedientesTecnicos;
+            ViewBag.EstadosPaquetes = estados;
+            return View(recibidos);
         }
 
         [HttpPost]
@@ -536,13 +570,14 @@ namespace CapaPresentacion.Controllers
 
                 if (contexto.CamposFaltantes != null && contexto.CamposFaltantes.Count > 0)
                 {
-                    return JsonCamposFaltantes(id, contexto.CamposFaltantes);
+                    return Request.IsAjaxRequest()
+                        ? JsonCamposFaltantes(id, contexto.CamposFaltantes)
+                        : JsonError(400, "Complete los datos obligatorios del AOCR antes de firmar.", id);
                 }
 
-                if (!FirmaAocrWorkflowService.InformesAprobados(contexto))
+                string motivoInforme;
+                if (!FirmaAocrWorkflowService.InformesAprobados(contexto, out motivoInforme))
                 {
-                    string motivoInforme;
-                    new AocrFlujoValidacionService().PuedePrepararDocumentosFinales(id, out motivoInforme, true);
                     return JsonError(409, motivoInforme, id);
                 }
 
@@ -647,6 +682,12 @@ namespace CapaPresentacion.Controllers
 
                 var estadoSolicitudNuevo = finalizacion.EstadoExpediente;
                 var urlDescarga = Url.Action("DescargarFirmado", "FirmaAocr", new { solicitudId = id, tipoDocumento });
+                if (!Request.IsAjaxRequest())
+                {
+                    TempData["FirmaAocrMensaje"] = finalizacion.Mensaje;
+                    TempData["FirmaAocrMensajeOk"] = true;
+                    return RedirectToAction("Index", new { solicitudId = id });
+                }
 
                 return Json(new
                 {
@@ -698,7 +739,7 @@ namespace CapaPresentacion.Controllers
                 && contexto.Inspeccion != null
                 && EsSolicitudAsignadaAlInspectorActivo(solicitudId);
             var documentoGenerado = ObtenerDocumentoGeneradoPorTipo(contexto, tipoDocumento);
-            var coordinadorRevisor = FirmaAocrActiveRoleViewPolicy.PuedeConsultarPaqueteCoordinador(
+            var coordinadorRevisor = FirmaAocrActiveRoleViewPolicy.PuedeConsultarPdfCoordinador(
                 ObtenerPermisosRolActivo(), documentoGenerado);
             var dircavRevisor = FirmaAocrActiveRoleViewPolicy.PuedeConsultarDocumentoDircav(
                 ObtenerPermisosRolActivo(), documentoGenerado);
@@ -869,7 +910,15 @@ namespace CapaPresentacion.Controllers
             CapaNegocio.LogBL.RegistrarError("[FIRMA_AOCR][OPERACION_RECHAZADA] SolicitudId=" + solicitudId
                 + "; Codigo=" + code + "; Accion=" + Convert.ToString(RouteData.Values["action"]), message,
                 "FirmaAocrController", ObtenerUsuarioActualId());
+            if (solicitudId > 0 && Request != null && !Request.IsAjaxRequest()
+                && string.Equals(Convert.ToString(RouteData.Values["action"]), "Firmar", StringComparison.OrdinalIgnoreCase))
+            {
+                TempData["FirmaAocrMensaje"] = message;
+                TempData["FirmaAocrMensajeOk"] = false;
+                return RedirectToAction("Index", new { solicitudId });
+            }
             Response.StatusCode = code;
+            Response.TrySkipIisCustomErrors = true;
             return Json(new
             {
                 ok = false,

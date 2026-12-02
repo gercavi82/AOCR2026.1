@@ -175,7 +175,7 @@
                 if (!dirty && !saving) return;
                 event.preventDefault();
                 if (saving) return;
-                if (window.validarComentariosLvEae && !window.validarComentariosLvEae(form, false)) return;
+                if (window.validarComentariosLvEae && !window.validarComentariosLvEae(form, false, 'guardar')) return;
                 saving = true;
                 form.setAttribute('data-lv-station-saving', 'true');
                 setButtonsBusy(form, true);
@@ -212,7 +212,7 @@
         var url = new window.URL(window.location.href);
         var changed = false;
 
-        ['lvAutoFlow', 'autoOpenInformeTecnico', 'autoFocusInformeFirma'].forEach(function (key) {
+        ['lvAutoFlow', 'lvAutoOpen', 'autoOpenInformeTecnico', 'autoFocusInformeFirma'].forEach(function (key) {
             if (url.searchParams.has(key)) {
                 url.searchParams.delete(key);
                 changed = true;
@@ -283,7 +283,7 @@
                 ? submitter.getAttribute('data-lv-submit-action')
                 : (form.getAttribute('data-lv-last-action') || 'guardar');
 
-            var errorValidacion = validarCompletitudCliente(form);
+            var errorValidacion = action === 'finalizar' ? validarCompletitudCliente(form) : null;
             if (errorValidacion) {
                 event.preventDefault();
                 notify('warning', errorValidacion);

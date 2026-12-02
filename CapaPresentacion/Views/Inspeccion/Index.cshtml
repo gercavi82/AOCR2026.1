@@ -15,6 +15,7 @@
     var solicitudesPorInspeccion = (ViewBag.SolicitudesPorInspeccion as Dictionary<int, CapaModelo.SolicitudAOCR>) ?? new Dictionary<int, CapaModelo.SolicitudAOCR>();
     var estadosRevisionDocumentalPorInspeccion = (ViewBag.EstadosRevisionDocumentalPorInspeccion as Dictionary<int, CapaModelo.EstadoRevisionDocumental>) ?? new Dictionary<int, CapaModelo.EstadoRevisionDocumental>();
     var esBandejaInspector = ViewBag.EsBandejaInspector != null && (bool)ViewBag.EsBandejaInspector;
+    var lvHabilitadaPorInspeccion = ViewBag.InspeccionesHabilitadasPorId as Dictionary<int, bool> ?? new Dictionary<int, bool>();
     var cantidadInspeccionesNoHabilitadas = ViewBag.CantidadInspeccionesNoHabilitadas != null
         ? Convert.ToInt32(ViewBag.CantidadInspeccionesNoHabilitadas)
         : 0;
@@ -309,7 +310,7 @@
             @if (mostrarGuiaRevisionDocumental)
             {
                 <div class="alert alert-info mb-3" role="alert">
-                    <strong>Gestión documental del inspector:</strong> abra el detalle de una inspección asignada, use <strong>Ver documentación cargada</strong> para consulta o <strong>Abrir revisión documental</strong> para decidir sobre los archivos. Al aceptar todos los documentos requeridos, el sistema habilita automáticamente la LV/EAE.
+                    <strong>Gestión documental del inspector:</strong> abra el detalle de la inspección asignada para consultar o revisar los documentos. La LV/EAE se habilita después de la aceptación documental y la firma de la designación por DCAV.
                 </div>
             }
                     <p class="rv-pane-sub" id="inspPaneSub">Listado completo ordenado por prioridad operativa.</p>
@@ -408,6 +409,8 @@
                             inspeccionId = inspeccion.CodigoInspeccion
                         });
                         var urlGestionarInspeccion = Url.Action("Detalle", "Inspeccion", new { id = inspeccion.CodigoInspeccion });
+                        bool lvHabilitada;
+                        var mostrarEstadoLv = lvHabilitadaPorInspeccion.TryGetValue(inspeccion.CodigoInspeccion, out lvHabilitada);
 
                         <tr class="@rowClass"
                             data-estado="@(esNoSatisfactorio ? "RESULTADO_NO_SATISFACTORIO" : (esObservada ? "OBSERVADA" : (esAceptada ? "ACEPTADA" : "PENDIENTE")))">
@@ -488,6 +491,18 @@
                                 }
                             </td>
                             <td class="text-end">
+                                @if (mostrarEstadoLv)
+                                {
+                                    if (lvHabilitada)
+                                    {
+                                        <a href="@Url.Action("Detalle", "Inspeccion", new { id = inspeccion.CodigoInspeccion, lvAutoFlow = "open" })"
+                                           class="btn btn-sm btn-primary mb-1"><i class="fas fa-list-check" aria-hidden="true"></i> Abrir LV/EAE</a>
+                                    }
+                                    else
+                                    {
+                                        <div class="small text-muted mb-1">LV/EAE pendiente de habilitación</div>
+                                    }
+                                }
                                 <div class="btn-group btn-group-sm" role="group" aria-label="Acciones rapidas de inspeccion">
                                     @if (esBandejaInspector && faseDocumentalPendiente)
                                     {

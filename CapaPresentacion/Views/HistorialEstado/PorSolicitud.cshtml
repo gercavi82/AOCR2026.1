@@ -1,0 +1,22 @@
+@inherits System.Web.Mvc.WebViewPage<List<CapaModelo.HistorialEstado>>
+@using System.Web.Mvc.Html
+
+@{
+    Layout = "~/Views/Shared/_LayoutAOCR.cshtml";
+    ViewBag.Title = "Historial de estados";
+}
+
+<div class="container-fluid mt-4">
+    <nav aria-label="breadcrumb" class="mb-3">
+        <ol class="aocr-breadcrumb breadcrumb mb-0">
+            <li class="breadcrumb-item active" aria-current="page">Historial de estados</li>
+        </ol>
+    </nav>
+
+    <div class="card border-0 shadow-sm">
+        <div class="card-body">
+            <h1 class="h3 mb-4">Historial de estados de la solicitud</h1>
+            @Html.Partial("~/Views/Historial/_HistorialEstados.cshtml", Model)
+        </div>
+    </div>
+</div>

@@ -2984,6 +2984,7 @@
     <Content Include="Views\Account\_CuentasBancosPartial.cshtml" />
     <Content Include="Views\Shared\_CreateModalUsuario.cshtml" />
     <Content Include="Views\Historial\_HistorialEstados.cshtml" />
+    <Content Include="Views\HistorialEstado\PorSolicitud.cshtml" />
     <Content Include="Views\SolicitudAOCR\_ErrorSolicitud.cshtml" />
     <Content Include="Views\SolicitudAOCR\RevisarSolicitudes.cshtml" />
     <Content Include="Views\Documento\Lista.cshtml" />

@@ -1898,7 +1898,7 @@
                                             <div class="aocr-doc-name">@(string.IsNullOrWhiteSpace(doc.TipoDocumentoNombre) ? (string.IsNullOrWhiteSpace(doc.TipoDocumento) ? "Documento" : doc.TipoDocumento) : doc.TipoDocumentoNombre)</div>
                                             @if (!string.IsNullOrWhiteSpace(doc.TipoDocumentoCodigoCanonico) && !string.Equals(doc.TipoDocumentoCodigoCanonico, "OTRO", System.StringComparison.OrdinalIgnoreCase))
                                             {
-                                                <span class="aocr-doc-code">@doc.TipoDocumentoCodigoCanonico</span>
+                                                <span class="aocr-doc-code">@doc.TipoDocumentoCodigoCanonico.Replace("CNAC", "DGAC")</span>
                                             }
                                         </td>
                                         <td data-label="Archivo">
@@ -2581,7 +2581,7 @@
                                 <tr>
                                     <td>@ds.FechaCarga.ToString("yyyy-MM-dd HH:mm")</td>
                                     <td>@Html.Encode(ds.NombreArchivo)</td>
-                                    <td>@Html.Encode(ds.TipoDocumento ?? "—")</td>
+                                    <td>@Html.Encode((ds.TipoDocumento ?? "—").Replace("CNAC", "DGAC"))</td>
                                     <td>@Html.Encode(ds.UsuarioCargaNombre ?? "RT")</td>
                                     <td class="small" style="max-width:280px;">@Html.Encode(normalizeVisibleText(ds.ObservacionMotivo ?? string.Empty))</td>
                                     <td>@(ds.FechaSubsanacionSolicitada.HasValue ? ds.FechaSubsanacionSolicitada.Value.ToString("yyyy-MM-dd HH:mm") : "—")</td>

@@ -1457,6 +1457,30 @@ WHERE solicitud_id = @solicitud_id
                         cmdEst.ExecuteNonQuery();
                     }
 
+                    if (!desigVigente.EstacionId.HasValue)
+                    {
+                        using (var asignarInspeccion = new NpgsqlCommand(@"
+UPDATE public.aocr_tbinspeccion i
+SET codigo_inspector=d.inspector_id,
+    inspector_principal_cedula=d.inspector_cedula,
+    inspector_principal_nombre=d.inspector_nombre,
+    inspector_principal_tipo=s.tecnico_responsable_tipo,
+    inspector_apoyo_cedula=d.inspector_apoyo_cedula,
+    inspector_apoyo_nombre=d.inspector_apoyo_nombre,
+    inspector_apoyo_tipo=s.inspector_apoyo_tipo,
+    updated_at=NOW(), updated_by=@actor
+FROM public.aocr_tbdesignacion_inspector d
+JOIN public.aocr_tbsolicitud s ON s.codigo_solicitud=d.solicitud_id
+WHERE d.id=@designacion AND i.codigo_solicitud=d.solicitud_id
+  AND (d.inspeccion_id IS NULL OR i.codigo_inspeccion=d.inspeccion_id)
+  AND i.codigo_inspector IS DISTINCT FROM d.inspector_id;", cn, tx))
+                        {
+                            asignarInspeccion.Parameters.AddWithValue("@designacion", desigVigente.Id);
+                            asignarInspeccion.Parameters.AddWithValue("@actor", p.DircavUsuarioId);
+                            asignarInspeccion.ExecuteNonQuery();
+                        }
+                    }
+
                     // La firma de la designación habilita la fase operativa para el inspector designado.
                     using (var existeRevision = new NpgsqlCommand("SELECT to_regclass('public.aocr_revision_documental_coordinador') IS NOT NULL", cn, tx))
                     {

@@ -260,6 +260,7 @@ namespace CapaPresentacion.Controllers
             var items = new List<DashboardGestionIntegralItemViewModel>();
             var solicitudesDashboard = (_solicitudDao.ObtenerTodos() ?? new List<SolicitudAOCR>())
                 .GroupBy(s => s.CodigoSolicitud).ToDictionary(g => g.Key, g => g.First());
+            var estadosActivos = new AocrProcesoEstadoDAO().ObtenerEstadosActivosPorSolicitud(solicitudIds);
             var revisionCoordinadorDashboard = new RevisionDocumentalCoordinadorService();
             var nombresUsuariosDashboard = new Dictionary<int, string>();
             Func<int, string> nombreUsuarioDashboard = usuarioId =>
@@ -311,7 +312,8 @@ namespace CapaPresentacion.Controllers
                         solicitudDashboard != null ? solicitudDashboard.CodigoTecnico.GetValueOrDefault() : 0);
                 var situacion = SituacionTramiteDashboardHelper.Resolver(solicitudDashboard?.Estado,
                     tieneInspector, inspeccionHabilitada, revisionDocumental.DocumentosObservadosDevueltos > 0,
-                    revisionCoord?.Estado, revisionDocumental.ResponsableActual);
+                    revisionCoord?.Estado, revisionDocumental.ResponsableActual,
+                    estadosActivos.TryGetValue(codigoSolicitud, out var estadoActivo) ? estadoActivo : null);
                 var usuarioActual = situacion.Responsable == "RT"
                     ? "RT — " + FirstNonEmpty(nombreUsuarioDashboard(solicitudDashboard?.CodigoUsuario ?? 0), "sin usuario identificado")
                     : situacion.Responsable == "INSPECTOR"
@@ -321,12 +323,17 @@ namespace CapaPresentacion.Controllers
                     : situacion.Responsable == "DIRDAC" ? "DIRDAC — bandeja del equipo"
                     : situacion.Responsable == "DIRECCION" ? "Dirección / Jefatura — bandeja del equipo"
                     : situacion.Responsable == "FINANCIERO" ? "Financiero — bandeja del equipo" : "Finalizado — sin actuación pendiente";
-                var listoParaFirma = documento != null &&
+                var pendienteRevisionFinal = situacion.PendienteRevisionFinalCoordinacion;
+                var enRevisionDocumental = situacion.Etapa == 3 && situacion.Responsable != "RT";
+                var enRevision = pendienteRevisionFinal || enRevisionDocumental;
+                var listoParaFirma = !enRevision && documento != null &&
                     ((firmaInspector && !firmaDirdac)
                     || (!firmaInspector && string.Equals(estadoInspeccion, "FINALIZADA", StringComparison.OrdinalIgnoreCase)));
-                var etapaActual = DeterminarEtapaActual(estadoDocumental, estadoInspeccion, tieneInspector, firmaInspector, firmaDirdac, listoParaFirma);
+                var etapaActual = enRevision ? "VERIFICACION"
+                    : DeterminarEtapaActual(estadoDocumental, estadoInspeccion, tieneInspector, firmaInspector, firmaDirdac, listoParaFirma);
                 if (situacion.Etapa == 4) etapaActual = "INSPECCION";
-                var estadoGeneral = DeterminarEstadoGeneral(estadoDocumental, estadoInspeccion, firmaDirdac, listoParaFirma, etapaActual);
+                var estadoGeneral = enRevision ? "EN_VERIFICACION"
+                    : DeterminarEstadoGeneral(estadoDocumental, estadoInspeccion, firmaDirdac, listoParaFirma, etapaActual);
                 var fecha = MaxDate(
                     documento != null ? documento.FechaUltimaActualizacion : null,
                     inspeccion != null ? inspeccion.UltimaActualizacion : null,
@@ -359,7 +366,11 @@ namespace CapaPresentacion.Controllers
                 var textoAccionPrincipal = "Ver";
                 var urlAccionPrincipal = urlDetalle;
 
-                if (!string.IsNullOrWhiteSpace(urlFirmar))
+                if (pendienteRevisionFinal || (enRevisionDocumental && situacion.Responsable == "DCAV"))
+                {
+                    textoAccionPrincipal = "Ver expediente";
+                }
+                else if (!string.IsNullOrWhiteSpace(urlFirmar))
                 {
                     textoAccionPrincipal = "Firmar";
                     urlAccionPrincipal = urlFirmar;
@@ -402,15 +413,18 @@ namespace CapaPresentacion.Controllers
                     urlAccionPrincipal = urlVerDocumento;
                 }
 
-                var columnaKanban = DeterminarColumnaKanban(estadoDocumental, estadoInspeccion, estadoGeneral, etapaActual, listoParaFirma);
+                var columnaKanban = enRevision ? "EN_REVISION"
+                    : DeterminarColumnaKanban(estadoDocumental, estadoInspeccion, estadoGeneral, etapaActual, listoParaFirma);
                 var colorKanban = DeterminarColorKanban(columnaKanban);
-                var resumenKanban = ConstruirResumenKanban(estadoDocumental, estadoInspeccion, listoParaFirma, firmaInspector, firmaDirdac);
-                var esUrgente = string.Equals(columnaKanban, "OBSERVADOS", StringComparison.OrdinalIgnoreCase)
+                var resumenKanban = pendienteRevisionFinal ? "Coordinación debe revisar el expediente para continuar."
+                    : enRevisionDocumental ? situacion.Situacion
+                    : ConstruirResumenKanban(estadoDocumental, estadoInspeccion, listoParaFirma, firmaInspector, firmaDirdac);
+                var esUrgente = !enRevision && (string.Equals(columnaKanban, "OBSERVADOS", StringComparison.OrdinalIgnoreCase)
                     || string.Equals(estadoDocumental, "OBSERVADO", StringComparison.OrdinalIgnoreCase)
-                    || string.Equals(estadoInspeccion, "OBSERVADA", StringComparison.OrdinalIgnoreCase);
+                    || string.Equals(estadoInspeccion, "OBSERVADA", StringComparison.OrdinalIgnoreCase));
 
                 var esRt = solicitudPendienteAsignacion != null && EsSolicitudRt(usuarioIds, solicitudPendienteAsignacion.CodigoUsuario);
-                var etapaMostrar = ResolverEtapaMostrar(etapaActual, esRt);
+                var etapaMostrar = enRevision ? situacion.Situacion : ResolverEtapaMostrar(etapaActual, esRt);
 
                 items.Add(new DashboardGestionIntegralItemViewModel
                 {
@@ -3801,8 +3815,8 @@ namespace CapaPresentacion.Controllers
                 FechaExpedicion = edicion != null ? edicion.FechaExpedicion : item.FechaFirmaFinal ?? item.FechaDisponibilidad,
                 FechaRenovacion = edicion != null ? edicion.FechaRenovacion : null,
                 FechaVencimiento = edicion != null ? edicion.FechaVencimiento : item.Certificado != null ? item.Certificado.FechaVencimiento : null,
-                AocOriginalNumero = edicion != null ? edicion.AocOriginalNumero : item.Certificado != null ? item.Certificado.NumeroCertificado : item.NumeroAocr,
-                EstadoOtorgante = edicion != null ? edicion.EstadoOtorgante : "Estado del Operador",
+                AocOriginalNumero = edicion != null ? edicion.AocOriginalNumero : item.Solicitud != null ? item.Solicitud.NumeroAOC : null,
+                EstadoOtorgante = edicion != null ? edicion.EstadoOtorgante : item.Solicitud != null ? item.Solicitud.Pais : null,
                 NombreExplotador = edicion != null ? edicion.NombreExplotador : operador,
                 EstadoExplotador = edicion != null ? edicion.EstadoExplotador : item.Solicitud != null ? item.Solicitud.Pais : null,
                 RazonSocial = edicion != null ? edicion.RazonSocial : item.Solicitud != null ? item.Solicitud.RazonSocial : null,
@@ -4894,26 +4908,7 @@ namespace CapaPresentacion.Controllers
 
         private static List<AocrCondicionAeronaveFilaViewModel> ConstruirFilasAeronavesCondiciones(IEnumerable<AeronaveSolicitud> aeronaves)
         {
-            var filas = (aeronaves ?? new List<AeronaveSolicitud>())
-                .Where(a => a != null)
-                .Select(a => new AocrCondicionAeronaveFilaViewModel
-                {
-                    ModeloTipo = ((a.Marca ?? string.Empty) + " " + (a.Modelo ?? string.Empty)).Trim(),
-                    Matricula = a.Matricula,
-                    Serie = a.Serie,
-                    Uio = string.Empty,
-                    Gye = string.Empty,
-                    Mec = string.Empty,
-                    Ltx = string.Empty
-                })
-                .ToList();
-
-            while (filas.Count < 4)
-            {
-                filas.Add(new AocrCondicionAeronaveFilaViewModel());
-            }
-
-            return filas;
+            return CapaPresentacion.Services.FirmaAocrWorkflowService.ConstruirFilasAeronavesCondiciones(aeronaves);
         }
 
         private static string ConstruirFirmantes(InspeccionInformeTecnico informe)
