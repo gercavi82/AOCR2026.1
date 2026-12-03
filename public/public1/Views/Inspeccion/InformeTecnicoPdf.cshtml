@@ -85,7 +85,9 @@
     var conclusiones = informe != null ? InformeTecnicoTemplateHelper.ConsolidarTexto(informe.Conclusiones, informe.Observaciones) : null;
     var recomendaciones = informe != null ? informe.Recomendaciones : null;
     var fechasInspeccionManual = informe != null ? informe.FechasInspeccionManual : null;
-    var estacionesInspeccionManual = inspeccion != null ? inspeccion.Lugar : null;
+    var estacion = !string.IsNullOrWhiteSpace(Model.EstacionCodigo)
+        ? Model.EstacionCodigo
+        : (inspeccion != null ? inspeccion.Lugar : null);
     var servicios = InformeTecnicoTemplateHelper.GetServicioRows(informe != null ? informe.ServiciosEstaciones : null);
     var documentosAdjuntosSeleccionados = InformeTecnicoTemplateHelper.SplitLines(informe != null ? informe.DocumentosAdjuntos : null);
     var documentosAdjuntosArchivos = InformeTecnicoTemplateHelper.ParseDocumentosAdjuntosArchivos(informe != null ? informe.DocumentosAdjuntosArchivos : null);
@@ -95,8 +97,8 @@
     var fechaInspeccionTexto = !string.IsNullOrWhiteSpace(fechasInspeccionManual)
         ? fechasInspeccionManual.Trim()
         : (fechaProgramada.HasValue ? fechaProgramada.Value.ToString("dd/MM/yyyy", cultura) : textoNoAplica);
-    var estacionesTextoArt110 = !string.IsNullOrWhiteSpace(estacionesInspeccionManual)
-        ? estacionesInspeccionManual.Trim()
+    var estacionVisible = !string.IsNullOrWhiteSpace(estacion)
+        ? estacion.Trim()
         : textoNoAplica;
     var esResultadoSatisfactorio = InformeTecnicoTemplateHelper.IsResultadoSatisfactorio(resultadoTecnico);
     var esResultadoInsatisfactorio = InformeTecnicoTemplateHelper.IsResultadoInsatisfactorio(resultadoTecnico);
@@ -196,7 +198,7 @@
         </div>
 
         <p class="report-paragraph compact"><strong>Operador:</strong> @textoDocumento(operador, textoNoAplica)</p>
-        <p class="report-paragraph compact"><strong>Base / lugar:</strong> @estacionesTextoArt110</p>
+        <p class="report-paragraph compact"><strong>Estación:</strong> @estacionVisible</p>
         <p class="report-paragraph compact"><strong>Tipo de inspección:</strong> @textoDocumento(inspeccion != null ? inspeccion.Tipo : null, textoNoAplica)</p>
         <p class="report-paragraph compact"><strong>Fecha:</strong> @fechaInspeccionTexto</p>
         <p class="report-paragraph compact"><strong>Inspector:</strong> @textoDocumento(inspector, textoNoAplica)</p>

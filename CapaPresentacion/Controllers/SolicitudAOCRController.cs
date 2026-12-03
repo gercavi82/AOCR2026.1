@@ -219,6 +219,12 @@ namespace CapaPresentacion.Controllers
                     solicitudes = FiltrarSolicitudesPorCompaniaActiva(solicitudes, companiaActiva);
                 }
 
+                var permisos = SidebarPermissionHelper.Resolve(Session["Rol"] as string ?? string.Empty, Session["RolesRaw"] ?? Session["Roles"]);
+                var solicitudesConHallazgos = permisos.EsSolicitanteORT
+                    ? new HashSet<int>(new InspeccionInformeDAO().ListarHallazgosFirmados(solicitudes.Select(s => s.CodigoSolicitud).ToArray())
+                        .Select(h => h.CodigoSolicitud))
+                    : new HashSet<int>();
+
                 var resultado = solicitudes.Select(s => new
                 {
                     id = s.CodigoSolicitud,
@@ -226,8 +232,9 @@ namespace CapaPresentacion.Controllers
                     tipo = ObtenerTipoSolicitud(s.TipoSolicitud),
                     comp = s.NombreOperador ?? s.RazonSocial ?? "Sin Compañía",
                     insp = ObtenerNombreInspector(s),
-                    st = ObtenerEstadoLegible(s.Estado),
-                    cat = ObtenerCategoria(s.Estado),
+                    st = solicitudesConHallazgos.Contains(s.CodigoSolicitud) ? "Inspección insatisfactoria" : ObtenerEstadoLegible(s.Estado),
+                    cat = solicitudesConHallazgos.Contains(s.CodigoSolicitud) ? "observado" : ObtenerCategoria(s.Estado),
+                    urlDetalle = Url.Action("Detalle", "SolicitudAOCR", new { id = s.CodigoSolicitud }),
                     viat = CalcularViaticos(s.CodigoSolicitud)
                 }).ToList();
 
@@ -5427,6 +5434,15 @@ namespace CapaPresentacion.Controllers
             ViewBag.PuedeSubirDocumentosRt = false;
             var permisosCargaRt = SidebarPermissionHelper.Resolve(
                 Session["Rol"] as string ?? string.Empty, Session["RolesRaw"] ?? Session["Roles"]);
+            var puedeConsultarHallazgos = permisosCargaRt.EsSolicitanteORT
+                || permisosCargaRt.EsCoordinadorRol || permisosCargaRt.EsAdministrador;
+            var hallazgosFirmados = puedeConsultarHallazgos
+                ? new InspeccionInformeDAO().ListarHallazgosFirmados(new[] { id })
+                : new List<HallazgoInspeccionFirmado>();
+            ViewBag.HallazgosInspeccionFirmados = hallazgosFirmados;
+            var hallazgosFirmadosRt = permisosCargaRt.EsSolicitanteORT
+                ? hallazgosFirmados
+                : new List<HallazgoInspeccionFirmado>();
             if (!procesoCerradoOperativamente && permisosCargaRt.EsSolicitanteORT)
             {
                 var contextoCargaRt = CrearContextoAutorizacionAocr();
@@ -5452,8 +5468,10 @@ namespace CapaPresentacion.Controllers
             ViewBag.InspeccionesSolicitud = inspeccionesSolicitud;
 
             var inspeccionVinculada = inspeccionesSolicitud.OrderByDescending(i => i.CodigoInspeccion).FirstOrDefault();
-            bool tieneNcFirmadaConInspeccion = false;
-            if (inspeccionVinculada != null && (inspeccionVinculada.Estado == "RESULTADO_NO_SATISFACTORIO" || inspeccionVinculada.Estado == "No Satisfactorio"))
+            bool tieneNcFirmadaConInspeccion = hallazgosFirmadosRt.Any(h => !h.TieneNuevaInspeccion
+                && string.Equals(h.RutaNoConformidad, "CON_INSPECCION", StringComparison.OrdinalIgnoreCase)
+                && string.Equals(h.EstadoNoConformidad, "FIRMADA_COORDINADOR", StringComparison.OrdinalIgnoreCase));
+            if (hallazgosFirmadosRt.Count == 0 && inspeccionVinculada != null && (inspeccionVinculada.Estado == "RESULTADO_NO_SATISFACTORIO" || inspeccionVinculada.Estado == "No Satisfactorio"))
             {
                 var ncDao = new CapaDatos.DAOs.NoConformidadDAO();
                 var informeDao = new CapaDatos.DAOs.InspeccionInformeDAO();
@@ -5469,13 +5487,15 @@ namespace CapaPresentacion.Controllers
             }
             ViewBag.TieneNcFirmadaConInspeccion = tieneNcFirmadaConInspeccion;
 
-            bool tieneNcSinInspeccion = false;
-            if (inspeccionVinculada != null && (inspeccionVinculada.Estado == "RESULTADO_NO_SATISFACTORIO" || inspeccionVinculada.Estado == "No Satisfactorio"))
+            bool tieneNcSinInspeccion = hallazgosFirmadosRt.Any(h =>
+                string.Equals(h.RutaNoConformidad, "SIN_INSPECCION", StringComparison.OrdinalIgnoreCase)
+                && EsEstadoNcHabilitadoParaCargaIndividual(h.EstadoNoConformidad));
+            if (!tieneNcSinInspeccion && inspeccionVinculada != null && (inspeccionVinculada.Estado == "RESULTADO_NO_SATISFACTORIO" || inspeccionVinculada.Estado == "No Satisfactorio"))
             {
                 var ncDao = new CapaDatos.DAOs.NoConformidadDAO();
                 var ncs = ncDao.ListarPorSolicitud(id);
                 var ultimaNc = ncs.OrderByDescending(n => n.Version).FirstOrDefault();
-                if (ultimaNc != null && ultimaNc.TipoRuta == "SIN_INSPECCION" && (ultimaNc.Estado == "FIRMADA_COORDINADOR" || ultimaNc.Estado == "EN_SUBSANACION"))
+                if (ultimaNc != null && ultimaNc.TipoRuta == "SIN_INSPECCION" && EsEstadoNcHabilitadoParaCargaIndividual(ultimaNc.Estado))
                 {
                     tieneNcSinInspeccion = true;
                 }

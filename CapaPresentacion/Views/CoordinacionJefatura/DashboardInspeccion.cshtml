@@ -79,6 +79,10 @@
                         <div class="di3-card__status">
                             <span class="@badgeGeneral.CssClass">@badgeGeneral.Text</span>
                             <span class="@badgeInspeccion.CssClass">@badgeInspeccion.Text</span>
+                            @if (item.TieneHallazgosFirmados)
+                            {
+                                <span class="dash-badge dash-badge-red">Insatisfactorio</span>
+                            }
                         </div>
                         <div class="di3-card__info">
                             <span class="di3-card__meta-item @(string.IsNullOrWhiteSpace(item.Inspector) ? "aocr-kanban-card__warning" : null)"><i class="fas fa-user-check"></i> Responsable: @(string.IsNullOrWhiteSpace(item.Inspector) ? "Inspector no asignado" : item.Inspector)</span>
@@ -1325,7 +1329,13 @@
                                         <td>@item.Compania</td>
                                         <td><span class="di3-chip">@item.Tipo</span></td>
                                         <td><span class="@badgeGeneral.CssClass">@badgeGeneral.Text</span></td>
-                                        <td><span class="@badgeInspeccion.CssClass">@badgeInspeccion.Text</span></td>
+                                        <td>
+                                            <span class="@badgeInspeccion.CssClass">@badgeInspeccion.Text</span>
+                                            @if (item.TieneHallazgosFirmados)
+                                            {
+                                                <span class="dash-badge dash-badge-red">Insatisfactorio</span>
+                                            }
+                                        </td>
                                         <td>@item.Inspector</td>
                                         <td>@item.SituacionTramite</td>
                                         <td>@item.UsuarioActual</td>

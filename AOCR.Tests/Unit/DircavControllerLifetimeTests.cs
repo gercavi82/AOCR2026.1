@@ -43,6 +43,9 @@ namespace AOCR.Tests.Unit
                         var flags = System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance;
                         Assert.AreEqual(97, controller.GetType().GetMethod("ObtenerUsuarioIdActual", flags).Invoke(controller, null), clave);
                         Assert.AreEqual(true, controller.GetType().GetMethod("EsDircavAutorizado", flags).Invoke(controller, null));
+                        var bandeja = (RedirectToRouteResult)controller.Bandeja("designaciones");
+                        Assert.AreEqual("Bandeja", bandeja.RouteValues["action"]);
+                        Assert.AreEqual("documentacion", bandeja.RouteValues["tab"]);
                         var conflicto = (RedirectToRouteResult)controller.GetType().GetMethod("ResponderConflictoFirma", flags)
                             .Invoke(controller, new object[] { 7, "Falta la designación formal" });
                         Assert.AreEqual("Detalle", conflicto.RouteValues["action"]);

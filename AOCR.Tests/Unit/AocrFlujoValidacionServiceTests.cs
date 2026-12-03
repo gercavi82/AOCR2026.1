@@ -38,6 +38,34 @@ namespace AOCR.Tests.Unit
         }
 
         [TestMethod]
+        public void RevisionDcav_AvanzaEntreInformesVigentesSinRepetirAprobados()
+        {
+            CapaModelo.InspeccionInformeTecnico Informe(int codigo, string estado) =>
+                new CapaModelo.InspeccionInformeTecnico
+                {
+                    CodigoInforme = codigo,
+                    EstadoInforme = estado,
+                    Resultado = "SATISFACTORIO",
+                    Finalizado = true,
+                    FirmadoInspector = true,
+                    RutaDocumentoFirmado = "/prueba/firmado.pdf"
+                };
+
+            var quito = Informe(11, "PENDIENTE_REVISION_INFORME_DCAV");
+            var guayaquil = Informe(12, "INFORME_TECNICO_APROBADO_DCAV");
+            var manta = Informe(13, "PENDIENTE_REVISION_INFORME_DIRDAC");
+            var informes = new[] { quito, guayaquil, null, manta };
+
+            Assert.AreSame(manta, AocrFlujoValidacionService.SeleccionarSiguienteInformePendienteDcav(informes, 11));
+            Assert.AreSame(quito, AocrFlujoValidacionService.SeleccionarSiguienteInformePendienteDcav(informes, 13));
+
+            quito.EstadoInforme = "INFORME_TECNICO_APROBADO_DCAV";
+            Assert.IsNull(AocrFlujoValidacionService.SeleccionarSiguienteInformePendienteDcav(informes, 13));
+            manta.Resultado = "INSATISFACTORIO";
+            Assert.IsNull(AocrFlujoValidacionService.SeleccionarSiguienteInformePendienteDcav(informes, 11));
+        }
+
+        [TestMethod]
         public void Lv_IdentificadorPorEstacionYCatalogoCorregido()
         {
             var quito = new CapaModelo.ListaVerificacionOperacionalEae { CodigoInspeccion=2, EstacionId=36 };

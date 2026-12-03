@@ -639,24 +639,80 @@ WHERE (codigo_inspeccion=@inspeccion OR codigo_inspeccion_nueva=@inspeccion)
             return lista;
         }
         
-        public NoConformidad ObtenerUltimaPorInforme(int codigoInforme)
+        public bool RegistrarFirmaInspector(NoConformidad entidad, string estadoAnterior)
         {
-            string query = $"SELECT * FROM {TABLA} WHERE codigo_informe = @id ORDER BY version DESC LIMIT 1;";
-            
             using (var conn = new NpgsqlConnection(CS))
-            using (var cmd = new NpgsqlCommand(query, conn))
             {
-                cmd.Parameters.AddWithValue("@id", codigoInforme);
                 conn.Open();
-                using (var dr = cmd.ExecuteReader())
+                using (var trx = conn.BeginTransaction())
                 {
-                    if (dr.Read())
+                    // Serializa la primera firma incluso cuando el informe aún no tiene una NC.
+                    const string bloquearInforme = @"SELECT codigo_informe FROM public.aocr_tbinforme_inspeccion
+                        WHERE codigo_informe = @informe FOR UPDATE;";
+                    using (var cmd = new NpgsqlCommand(bloquearInforme, conn, trx))
                     {
-                        return MapearDesdeDataReader(dr);
+                        cmd.Parameters.AddWithValue("@informe", entidad.CodigoInforme);
+                        if (cmd.ExecuteScalar() == null) return false;
                     }
+
+                    var existente = LeerUltimaPorInforme(entidad.CodigoInforme, conn, trx);
+                    if (existente == null)
+                    {
+                        if (entidad.CodigoNoConformidad > 0) return false;
+                        Insertar(entidad, trx);
+                    }
+                    else
+                    {
+                        if (existente.CodigoNoConformidad != entidad.CodigoNoConformidad
+                            || existente.Estado != estadoAnterior) return false;
+
+                        var sql = $@"UPDATE {TABLA}
+                            SET estado = @estado, tipo_ruta = @tipo, requiere_nueva_inspeccion = @nueva_inspeccion,
+                                numero_no_conformidad = @numero, ruta_pdf_firmado_inspector = @ruta,
+                                fecha_firma_inspector = @fecha, fecha_envio_coordinador = @fecha,
+                                usuario_firma_inspector = @usuario, updated_at = NOW()
+                            WHERE codigo_no_conformidad = @id AND estado = @estado_anterior;";
+                        using (var cmd = new NpgsqlCommand(sql, conn, trx))
+                        {
+                            cmd.Parameters.AddWithValue("@estado", entidad.Estado);
+                            cmd.Parameters.AddWithValue("@tipo", entidad.TipoRuta);
+                            cmd.Parameters.AddWithValue("@nueva_inspeccion", entidad.RequiereNuevaInspeccion);
+                            cmd.Parameters.AddWithValue("@numero", entidad.NumeroNoConformidad);
+                            cmd.Parameters.AddWithValue("@ruta", entidad.RutaPdfFirmadoInspector);
+                            cmd.Parameters.AddWithValue("@fecha", entidad.FechaFirmaInspector.Value);
+                            cmd.Parameters.AddWithValue("@usuario", entidad.UsuarioFirmaInspector.Value);
+                            cmd.Parameters.AddWithValue("@id", entidad.CodigoNoConformidad);
+                            cmd.Parameters.AddWithValue("@estado_anterior", estadoAnterior);
+                            if (cmd.ExecuteNonQuery() != 1) return false;
+                        }
+                    }
+
+                    trx.Commit();
+                    return true;
                 }
             }
-            return null;
+        }
+
+        public NoConformidad ObtenerUltimaPorInforme(int codigoInforme)
+        {
+            using (var conn = new NpgsqlConnection(CS))
+            {
+                conn.Open();
+                return LeerUltimaPorInforme(codigoInforme, conn);
+            }
+        }
+
+        private NoConformidad LeerUltimaPorInforme(int codigoInforme, NpgsqlConnection conn, NpgsqlTransaction trx = null)
+        {
+            string query = $"SELECT * FROM {TABLA} WHERE codigo_informe = @id ORDER BY version DESC, codigo_no_conformidad DESC LIMIT 1;";
+            using (var cmd = new NpgsqlCommand(query, conn, trx))
+            {
+                cmd.Parameters.AddWithValue("@id", codigoInforme);
+                using (var dr = cmd.ExecuteReader())
+                {
+                    return dr.Read() ? MapearDesdeDataReader(dr) : null;
+                }
+            }
         }
     }
 }

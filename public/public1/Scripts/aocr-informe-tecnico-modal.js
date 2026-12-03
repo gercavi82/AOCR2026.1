@@ -720,7 +720,8 @@
             return;
         }
 
-        var panel = modal.querySelector('[data-aocr-signature-panel="true"]');
+        var panelNc = modal.querySelector('[data-aocr-nc-signature-panel="true"]');
+        var panel = panelNc || modal.querySelector('[data-aocr-signature-panel="true"]');
         if (!panel) {
             return;
         }
@@ -729,7 +730,8 @@
             panel.scrollIntoView({ behavior: 'smooth', block: 'start' });
         }
 
-        var target = panel.querySelector('input[name="CertificadoInspector"]:not([disabled])')
+        var target = (panelNc && panelNc.querySelector('select[name="tipoRuta"]'))
+            || panel.querySelector('input[name="CertificadoInspector"]:not([disabled])')
             || panel.querySelector('input[name="passwordCertificado"]:not([disabled])')
             || panel;
 

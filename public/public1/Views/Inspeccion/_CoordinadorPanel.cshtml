@@ -19,9 +19,9 @@
         || string.Equals(estadoInformeTecnico, "APROBADO_DIRECCION", StringComparison.OrdinalIgnoreCase)
         || string.Equals(estadoInformeTecnico, "FIRMADO_FINAL", StringComparison.OrdinalIgnoreCase)
         || (informeTecnico != null && informeTecnico.FirmadoDirdac);
-    var puedeRevisarCoordinador = esCoordinador && informeTecnico != null && enviadoACoordinador;
+    var puedeRevisarCoordinador = !vm.SoloNoConformidad && esCoordinador && informeTecnico != null && enviadoACoordinador;
     var urlVerPdf = codigoInspeccion > 0
-        ? Url.Action("VerInforme", "Inspeccion", new { id = codigoInspeccion })
+        ? Url.Action("VerInforme", "Inspeccion", new { id = codigoInspeccion, estacionId = informeTecnico?.EstacionId, codigoInforme = informeTecnico?.CodigoInforme })
         : "#";
 
     var requiereNoConformidad = vm.RequiereNoConformidad;
@@ -42,55 +42,58 @@ else if ((puedeRevisarCoordinador || esCoordinador) && informeTecnico != null)
 {
     @Html.Partial("_InformeFirmaStyles")
 
-    <div class="it-hero" style="background: linear-gradient(135deg, #0c6878 0%, #12909f 55%, #17a2b8 100%); box-shadow: 0 8px 24px rgba(12,104,120,.22);">
-        <div class="it-hero-row">
-            <div>
-                <h3><i class="fas fa-user-tie"></i> Revisión de Coordinación</h3>
-                <p class="sub">Panel heredado para expedientes del flujo anterior. La ruta vigente ya no requiere devolución al inspector para firma final.</p>
+    if (!vm.SoloNoConformidad)
+    {
+        <div class="it-hero" style="background: linear-gradient(135deg, #0c6878 0%, #12909f 55%, #17a2b8 100%); box-shadow: 0 8px 24px rgba(12,104,120,.22);">
+            <div class="it-hero-row">
+                <div>
+                    <h3><i class="fas fa-user-tie"></i> Revisión de Coordinación</h3>
+                    <p class="sub">Panel heredado para expedientes del flujo anterior. La ruta vigente ya no requiere devolución al inspector para firma final.</p>
+                </div>
+                <div>
+                    @if (aprobadoCoordinacion)
+                    { <span class="it-pill ok"><i class="fas fa-check-circle"></i> Aprobado</span> }
+                    else if (devueltoCoordinador)
+                    { <span class="it-pill danger"><i class="fas fa-undo"></i> Devuelto</span> }
+                    else if (enviadoACoordinador)
+                    { <span class="it-pill warn"><i class="fas fa-hourglass-half"></i> Pendiente</span> }
+                    else
+                    { <span class="it-pill"><i class="fas fa-circle-notch"></i> Sin enviar</span> }
+                </div>
             </div>
-            <div>
-                @if (aprobadoCoordinacion)
-                { <span class="it-pill ok"><i class="fas fa-check-circle"></i> Aprobado</span> }
-                else if (devueltoCoordinador)
-                { <span class="it-pill danger"><i class="fas fa-undo"></i> Devuelto</span> }
-                else if (enviadoACoordinador)
-                { <span class="it-pill warn"><i class="fas fa-hourglass-half"></i> Pendiente</span> }
-                else
-                { <span class="it-pill"><i class="fas fa-circle-notch"></i> Sin enviar</span> }
+        </div>
+
+        if (enviadoACoordinador)
+        {
+            <div class="it-alert info">
+                <i class="fas fa-clipboard-check"></i>
+                <div><strong>Pendiente de revisión de Coordinación.</strong> Este estado corresponde a expedientes heredados que aún no han migrado al flujo institucional final directo con DIRDAC.</div>
             </div>
-        </div>
-    </div>
-
-    if (enviadoACoordinador)
-    {
-        <div class="it-alert info">
-            <i class="fas fa-clipboard-check"></i>
-            <div><strong>Pendiente de revisión de Coordinación.</strong> Este estado corresponde a expedientes heredados que aún no han migrado al flujo institucional final directo con DIRDAC.</div>
-        </div>
-    }
-    else if (devueltoCoordinador)
-    {
-        <div class="it-alert danger">
-            <i class="fas fa-undo"></i>
-            <div><strong>Informe devuelto al inspector.</strong> Pendiente de corrección y reenvío del inspector.</div>
-        </div>
-    }
-    else if (aprobadoCoordinacion)
-    {
-        <div class="it-alert success">
-            <i class="fas fa-check-circle"></i>
-            <div><strong>Informe aprobado por Coordinación.</strong> Estado heredado del flujo anterior.</div>
-        </div>
-    }
-    else
-    {
-        <div class="it-alert neutral">
-            <i class="fas fa-info-circle"></i>
-            <div>El informe técnico aún no ha llegado a la etapa de revisión de Coordinación.</div>
-        </div>
+        }
+        else if (devueltoCoordinador)
+        {
+            <div class="it-alert danger">
+                <i class="fas fa-undo"></i>
+                <div><strong>Informe devuelto al inspector.</strong> Pendiente de corrección y reenvío del inspector.</div>
+            </div>
+        }
+        else if (aprobadoCoordinacion)
+        {
+            <div class="it-alert success">
+                <i class="fas fa-check-circle"></i>
+                <div><strong>Informe aprobado por Coordinación.</strong> Estado heredado del flujo anterior.</div>
+            </div>
+        }
+        else
+        {
+            <div class="it-alert neutral">
+                <i class="fas fa-info-circle"></i>
+                <div>El informe técnico aún no ha llegado a la etapa de revisión de Coordinación.</div>
+            </div>
+        }
     }
 
-    if (tieneInforme)
+    if (tieneInforme && !vm.SoloNoConformidad)
     {
         <div class="it-btn-row" style="margin-bottom: 12px;">
             <a class="it-btn ghost" href="@urlVerPdf" target="_blank" rel="noopener">
@@ -166,7 +169,7 @@ else if ((puedeRevisarCoordinador || esCoordinador) && informeTecnico != null)
 
     if (esCoordinador && requiereNoConformidad && nc != null)
     {
-        <div class="it-panel coord" style="margin-top: 20px; border-left-color: #e53935;">
+        <div id="revision-no-conformidad" class="it-panel coord" style="margin-top: 20px; border-left-color: #e53935;">
             <h4><i class="fas fa-exclamation-triangle" style="color:#e53935;"></i> Revisión de No Conformidad (NC)</h4>
             <p>El informe contiene una No Conformidad. La ruta seleccionada es: <strong>@(nc.TipoRuta == "CON_INSPECCION" ? "Nueva Inspección In-situ" : "Subsanación Documental")</strong>.</p>
             
@@ -178,7 +181,7 @@ else if ((puedeRevisarCoordinador || esCoordinador) && informeTecnico != null)
 
             @if (ncPendienteCoordinador)
             {
-                <p class="hint">La No Conformidad ha sido firmada por el inspector y requiere su revisión para aprobar (cerrando fase DIRDAC) o devolver.</p>
+                <p class="hint">El inspector firmó la No Conformidad. Puede aprobarla con su firma o devolverla para corrección.</p>
 
                 <div id="ncDecisionBtns" class="it-btn-row">
                     <button type="button" class="it-btn success" onclick="itNcMostrar('ncFormAprob')">
@@ -194,9 +197,11 @@ else if ((puedeRevisarCoordinador || esCoordinador) && informeTecnico != null)
                     {
                         @Html.AntiForgeryToken()
                         <input type="hidden" name="id" value="@codigoInspeccion" />
+                        <input type="hidden" name="estacionId" value="@informeTecnico.EstacionId" />
+                        <input type="hidden" name="codigoInforme" value="@informeTecnico.CodigoInforme" />
                         <div class="it-alert success" style="margin-bottom: 10px;">
                             <i class="fas fa-info-circle"></i>
-                            <div>Cargue su certificado para aprobar y firmar la No Conformidad. Esto cerrará la fase DIRDAC para este documento.</div>
+                            <div>Cargue su certificado para aprobar y firmar la No Conformidad.</div>
                         </div>
                         
                         <div class="it-field">
@@ -226,6 +231,8 @@ else if ((puedeRevisarCoordinador || esCoordinador) && informeTecnico != null)
                     {
                         @Html.AntiForgeryToken()
                         <input type="hidden" name="id" value="@codigoInspeccion" />
+                        <input type="hidden" name="estacionId" value="@informeTecnico.EstacionId" />
+                        <input type="hidden" name="codigoInforme" value="@informeTecnico.CodigoInforme" />
                         <div class="it-field">
                             <label>Observación de devolución <span style="color:#d64545;">*</span></label>
                             <textarea name="observacionDevolucion" class="it-input" rows="3" required="required"
@@ -255,7 +262,7 @@ else if ((puedeRevisarCoordinador || esCoordinador) && informeTecnico != null)
             {
                 <div class="it-alert success">
                     <i class="fas fa-check-circle"></i>
-                    <div>La No Conformidad ha sido firmada por Coordinación. Flujo DIRDAC completado para este documento.</div>
+                    <div>La No Conformidad ha sido firmada por Coordinación.</div>
                 </div>
                 <div class="it-btn-row" style="margin-top: 12px;">
                     <a class="it-btn success" href="@Url.Action("DescargarNcCoordinador", "Inspeccion", new { codigoNoConformidad = nc.CodigoNoConformidad })" target="_blank" rel="noopener">

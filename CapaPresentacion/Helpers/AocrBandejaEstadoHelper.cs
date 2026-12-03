@@ -181,22 +181,22 @@ namespace CapaPresentacion.Helpers
                 case "AOCR_EMITIDO_RECIBIDO":
                 case "FIRMADO":
                 case "FIRMADO_DCAV":
-                    return "badge badge-success";
+                    return "aocr-badge aocr-badge-aprobado";
                 case "PENDIENTE FIRMA":
                 case "AOCR_VALIDADO":
                 case "AOCR_LEGALIZADO":
                 case "AOCR_EN_REVISION":
                 case "ENVIADO_DCAV":
                 case "EN_REVISION_COORDINADOR_FINAL":
-                    return "badge badge-warning";
+                    return "aocr-badge aocr-badge-pendiente";
                 case "OBSERVADA":
                 case "OBSERVADO":
                 case "RECHAZADA":
-                    return "badge badge-danger";
+                    return "aocr-badge aocr-badge-observado";
                 case "NO APLICA":
-                    return "badge badge-secondary";
+                    return "aocr-badge aocr-tray-badge-neutral";
                 default:
-                    return "badge badge-info";
+                    return "aocr-badge aocr-badge-enrevision";
             }
         }
 

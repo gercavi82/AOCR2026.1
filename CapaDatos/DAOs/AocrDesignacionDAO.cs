@@ -928,9 +928,7 @@ WHERE r.solicitud_id=@solicitud AND s.codigo_solicitud=r.solicitud_id
                         }
 
                         // 3. Validar estado de la solicitud
-                        var permiteDesignacion = string.Equals(estadoActual, AocrEstadosProceso.DocumentacionAceptadaDircav, StringComparison.OrdinalIgnoreCase)
-                                              || string.Equals(estadoActual, AocrEstadosProceso.PendienteDesignacionDircav, StringComparison.OrdinalIgnoreCase)
-                                              || string.Equals(estadoActual, AocrEstadosProceso.DesignacionPendienteFirmaDircav, StringComparison.OrdinalIgnoreCase);
+                        var permiteDesignacion = AocrEstadosProceso.PermiteDesignacionDircav(estadoActual);
 
                         if (!permiteDesignacion)
                         {
@@ -939,7 +937,9 @@ WHERE r.solicitud_id=@solicitud AND s.codigo_solicitud=r.solicitud_id
                             {
                                 Exitoso = false,
                                 HttpStatusCode = 409,
-                                Mensaje = string.Format("Conflicto: No se puede designar el inspector en el estado actual '{0}'. Debe estar en Aceptación Documental DIRCAV.", estadoActual)
+                                Mensaje = string.Equals(estadoActual, AocrEstadosProceso.PendienteDircav, StringComparison.OrdinalIgnoreCase)
+                                    ? "Primero pulse Aceptar Documentación para habilitar la designación del inspector."
+                                    : string.Format("La designación del inspector no está disponible en el estado actual '{0}'.", estadoActual)
                             };
                         }
 

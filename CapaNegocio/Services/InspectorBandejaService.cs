@@ -128,15 +128,28 @@ namespace CapaNegocio.Services
             return _revisionDocumentalBandejaService.ContarBandejaInspector(context);
         }
 
-        public IList<Inspeccion> ObtenerInspeccionesAsignadas(AocrBandejaRoleContext context)
+        public IList<Inspeccion> ObtenerInspeccionesAsignadas(AocrBandejaRoleContext context, bool incluirApoyoLv = false)
         {
             var inspectorIds = ResolverInspectorFilterIds(context);
             var inspectorTextIds = ResolverInspectorFilterTextIds(context, inspectorIds);
             var inspeccionesBase = _inspeccionDao.ListarTodas() ?? new List<Inspeccion>();
+            var inspeccionesDeApoyo = Enumerable.Empty<Inspeccion>();
+            if (incluirApoyoLv && context?.EsInspectorTecnico == true && context.UserId > 0)
+            {
+                var identidad = UsuarioDAO.ObtenerPorId(context.UserId)?.CodigoUsuario;
+                if (!string.IsNullOrWhiteSpace(identidad))
+                {
+                    var oficios = new AocrDesignacionDAO().ListarOficiosFirmadosUsuario(context.UserId, false, true)
+                        .ToLookup(d => d.SolicitudId);
+                    inspeccionesDeApoyo = inspeccionesBase.Where(i => i != null
+                        && oficios[i.CodigoSolicitud].Any(d => AocrAuthorizationService.EsApoyoLv(i, d, identidad)));
+                }
+            }
 
             return inspectorIds
                 .SelectMany(id => _inspeccionDao.ListarPorInspector(id) ?? new List<Inspeccion>())
                 .Concat(inspeccionesBase.Where(ins => InspectorMatchesTextIdentifiers(ins, inspectorTextIds)))
+                .Concat(inspeccionesDeApoyo)
                 .Where(ins => ins != null && ins.CodigoInspeccion > 0)
                 .GroupBy(ins => ins.CodigoInspeccion)
                 .Select(group => group.OrderByDescending(ins => ins.UpdatedAt ?? DateTime.MinValue).First())
@@ -145,7 +158,7 @@ namespace CapaNegocio.Services
 
         public InspectorBandejaContadores ObtenerContadores(AocrBandejaRoleContext context)
         {
-            var inspecciones = ObtenerInspeccionesAsignadas(context);
+            var inspecciones = ObtenerInspeccionesAsignadas(context, incluirApoyoLv: true);
             return new InspectorBandejaContadores
             {
                 Total = inspecciones.Count,

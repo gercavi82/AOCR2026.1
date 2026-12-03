@@ -86,7 +86,7 @@ namespace CapaDatos.DAOs
                 var siguiente = CambiarProceso(cn, tx, actual, AocrEstadosProceso.DevueltoDircav, "CORRECCION_AOCR", AocrRolesInstitucionales.Dircav, request.Actor, request.Observacion);
                 RegistrarTrazabilidad(cn, tx, key, "AOCR_DEVUELTO_DIRCAV", actual, siguiente, request.Actor, request.Observacion, aocr.Id, aocr.Version, aocr.Hash);
                 EncolarAUsuariosRol(cn, tx, AocrRolesInstitucionales.DircavSqlTokens, request.SolicitudId, key,
-                    "AOCR_DEVUELTO_DIRCAV", "AOCR devuelto por DIRDAC", request.BaseUrl, "/Dircav/Bandeja?tab=devueltos");
+                    "AOCR_DEVUELTO_DIRCAV", "AOCR devuelto por DIRDAC", request.BaseUrl, "/Dircav/Bandeja?tab=devueltos", actual.Compania);
                 DocumentosFinalesWorkflowDAO.NotificarAvanceRt(cn,tx,request.SolicitudId,key,"AOCR devuelto a DCAV por DIRDAC. "+request.Observacion);
                 return Exito("DEVUELTO_DIRCAV", "AOCR devuelto a DIRCAV con observación.", actual, siguiente, aocr.Id, key);
             });
@@ -156,7 +156,7 @@ WHERE codigo_documento=@documento AND vigente=TRUE AND hash_pdf_firmado IS NULL;
                 RegistrarTrazabilidad(cn, tx, key + ":ENTREGA_FINAL_SOLICITADA", "ENTREGA_FINAL_SOLICITADA", completo, completo, request.Actor,
                     "AC-12 debe resolver RT, Inspector y documentos después del commit.", aocr.Id, aocr.Version, request.HashPdfFirmado);
                 EncolarAUsuariosRol(cn, tx, AocrRolesInstitucionales.DircavSqlTokens, request.SolicitudId, key,
-                    "AOCR_FIRMADA_DIRDAC", "AOCR firmado y legalizado por DIRDAC", string.Empty, "/Dircav/Bandeja");
+                    "AOCR_FIRMADA_DIRDAC", "AOCR firmado y legalizado por DIRDAC", string.Empty, "/Dircav/Bandeja", actual.Compania);
                 DocumentosFinalesWorkflowDAO.NotificarAvanceRt(cn,tx,request.SolicitudId,key,"AOCR firmado por DIRDAC; firmas institucionales completas.");
                 return Exito("FIRMAS_COMPLETAS", "AOCR firmado por DIRDAC; ambas firmas quedaron verificadas. AC-11 no realiza la entrega.", actual, completo, aocr.Id, key);
             });
@@ -303,10 +303,11 @@ WHERE pe.activo=TRUE AND pe.estado_actual IN ('AOCR_PENDIENTE_DIRDAC','AOCR_FIRM
 
         private static Proceso CargarProceso(NpgsqlConnection cn, NpgsqlTransaction tx, int solicitudId)
         {
-            const string sql = @"SELECT pe.id,pe.solicitud_id,COALESCE(pe.inspeccion_id,0) inspeccion_id,pe.estado_actual,pe.version
+            const string sql = @"SELECT pe.id,pe.solicitud_id,COALESCE(pe.inspeccion_id,0) inspeccion_id,pe.estado_actual,pe.version,
+COALESCE(NULLIF(BTRIM(s.razon_social),''),NULLIF(BTRIM(s.nombre_operador),''),'No registrada') compania
 FROM public.aocr_proceso_estado pe JOIN public.aocr_tbsolicitud s ON s.codigo_solicitud=pe.solicitud_id
 WHERE pe.solicitud_id=@solicitud AND pe.activo=TRUE AND s.deleted_at IS NULL ORDER BY pe.id DESC LIMIT 1 FOR UPDATE OF pe,s;";
-            using (var cmd = new NpgsqlCommand(sql, cn, tx)) { cmd.Parameters.AddWithValue("@solicitud", solicitudId); using (var rd = cmd.ExecuteReader()) return rd.Read() ? new Proceso { Id=I(rd,"id"), SolicitudId=I(rd,"solicitud_id"), InspeccionId=I(rd,"inspeccion_id"), Estado=S(rd,"estado_actual"), Version=L(rd,"version") } : null; }
+            using (var cmd = new NpgsqlCommand(sql, cn, tx)) { cmd.Parameters.AddWithValue("@solicitud", solicitudId); using (var rd = cmd.ExecuteReader()) return rd.Read() ? new Proceso { Id=I(rd,"id"), SolicitudId=I(rd,"solicitud_id"), InspeccionId=I(rd,"inspeccion_id"), Estado=S(rd,"estado_actual"), Version=L(rd,"version"), Compania=S(rd,"compania") } : null; }
         }
 
         private static Documento CargarDocumento(NpgsqlConnection cn, NpgsqlTransaction tx, int solicitudId, string tipo)
@@ -324,7 +325,7 @@ ORDER BY version_documento DESC,codigo_documento DESC LIMIT 1 FOR UPDATE;";
 VALUES(@s,NULLIF(@i,0),@e,@et,@r,NULL,@o,NOW(),TRUE,@v,NOW(),@u,NOW(),@u) RETURNING id;";
             int id; using(var cmd=new NpgsqlCommand(insert,cn,tx)){cmd.Parameters.AddWithValue("@s",actual.SolicitudId);cmd.Parameters.AddWithValue("@i",actual.InspeccionId);cmd.Parameters.AddWithValue("@e",estado);cmd.Parameters.AddWithValue("@et",etapa);cmd.Parameters.AddWithValue("@r",rol);cmd.Parameters.AddWithValue("@o",(object)observacion??DBNull.Value);cmd.Parameters.AddWithValue("@v",actual.Version+1);cmd.Parameters.AddWithValue("@u",actor.UsuarioId);id=Convert.ToInt32(cmd.ExecuteScalar());}
             using(var cmd=new NpgsqlCommand("UPDATE public.aocr_tbsolicitud SET estado=@e,updated_at=NOW(),updated_by=@u WHERE codigo_solicitud=@s;",cn,tx)){cmd.Parameters.AddWithValue("@e",estado);cmd.Parameters.AddWithValue("@u",actor.UsuarioNombre??actor.UsuarioId.ToString());cmd.Parameters.AddWithValue("@s",actual.SolicitudId);cmd.ExecuteNonQuery();}
-            return new Proceso { Id=id,SolicitudId=actual.SolicitudId,InspeccionId=actual.InspeccionId,Estado=estado,Version=actual.Version+1 };
+            return new Proceso { Id=id,SolicitudId=actual.SolicitudId,InspeccionId=actual.InspeccionId,Estado=estado,Version=actual.Version+1,Compania=actual.Compania };
         }
 
         private static void ActualizarDocumento(NpgsqlConnection cn,NpgsqlTransaction tx,int id,string estado,int usuario)
@@ -340,18 +341,26 @@ SELECT @s,@ea,@en,@u,@o,NOW() WHERE NOT EXISTS(SELECT 1 FROM public.aocr_evento_
             using(var cmd=new NpgsqlCommand(hist,cn,tx)){cmd.Parameters.AddWithValue("@s",anterior.SolicitudId);cmd.Parameters.AddWithValue("@ea",anterior.Estado);cmd.Parameters.AddWithValue("@en",nuevo.Estado);cmd.Parameters.AddWithValue("@u",actor.UsuarioId);cmd.Parameters.AddWithValue("@o",(object)observacion??DBNull.Value);cmd.Parameters.AddWithValue("@key",key);cmd.Parameters.AddWithValue("@evento",evento);cmd.ExecuteNonQuery();}
         }
 
-        private static void EncolarAUsuariosRol(NpgsqlConnection cn,NpgsqlTransaction tx,string[] roles,int solicitudId,string key,string tipo,string titulo,string baseUrl,string ruta)
+        private static void EncolarAUsuariosRol(NpgsqlConnection cn,NpgsqlTransaction tx,string[] roles,int solicitudId,string key,string tipo,string titulo,string baseUrl,string ruta,string compania = null)
         {
             const string users=@"SELECT DISTINCT u.idusuario,TRIM(u.correo) correo FROM public.usuario u JOIN public.usuario_rol ur ON u.codigousuario::text=ur.codigousuario::text JOIN public.rol r ON r.codigorol=ur.codigorol WHERE regexp_replace(UPPER(TRIM(COALESCE(r.descripcion,''))),'[^A-Z0-9]+','_','g')=ANY(@roles) AND COALESCE(ur.activo,TRUE) AND COALESCE(r.activo,TRUE) AND COALESCE(u.estadoactividad::text,'1')='1';";
             var recipients=new List<Recipient>();using(var cmd=new NpgsqlCommand(users,cn,tx)){cmd.Parameters.AddWithValue("@roles",roles);using(var rd=cmd.ExecuteReader())while(rd.Read()){var mail=S(rd,"correo");if(EmailValido(mail))recipients.Add(new Recipient{Id=I(rd,"idusuario"),Email=mail});}}
             if(recipients.Count==0)throw new InvalidOperationException("No existen destinatarios institucionales activos para la transición.");
+            var detalleCompania = compania == null ? string.Empty : "Compañía aérea: " + compania + ".";
+            var mensaje = titulo + ". Solicitud " + solicitudId + ".";
+            var cuerpo = "<p>" + System.Net.WebUtility.HtmlEncode(titulo) + "</p>";
+            if (detalleCompania.Length > 0)
+            {
+                mensaje += " " + detalleCompania;
+                cuerpo += "<p>" + System.Net.WebUtility.HtmlEncode(detalleCompania) + "</p>";
+            }
             foreach(var r in recipients.GroupBy(x=>x.Id).Select(x=>x.First()))
             {
                 var eventKey=key+":"+r.Id;var url=CombinarUrl(baseUrl,ruta);
                 const string notif=@"INSERT INTO public.aocr_tbnotificacion(codigousuario,titulo,mensaje,tipo,url,leida,fechacreacion,modulo,entidad_id,tipo_entidad,event_key,correlation_id,updated_at) VALUES(@u,@t,@m,@tipo,@url,FALSE,NOW(),'AC11',@s,'SolicitudAOCR',@key,@corr,NOW()) ON CONFLICT(event_key) WHERE event_key IS NOT NULL DO NOTHING;";
-                using(var cmd=new NpgsqlCommand(notif,cn,tx)){cmd.Parameters.AddWithValue("@u",r.Id);cmd.Parameters.AddWithValue("@t",titulo);cmd.Parameters.AddWithValue("@m",titulo+". Solicitud "+solicitudId+".");cmd.Parameters.AddWithValue("@tipo",tipo);cmd.Parameters.AddWithValue("@url",url);cmd.Parameters.AddWithValue("@s",solicitudId);cmd.Parameters.AddWithValue("@key",eventKey+":NOTIF");cmd.Parameters.AddWithValue("@corr",Correlation(key));cmd.ExecuteNonQuery();}
+                 using(var cmd=new NpgsqlCommand(notif,cn,tx)){cmd.Parameters.AddWithValue("@u",r.Id);cmd.Parameters.AddWithValue("@t",titulo);cmd.Parameters.AddWithValue("@m",mensaje);cmd.Parameters.AddWithValue("@tipo",tipo);cmd.Parameters.AddWithValue("@url",url);cmd.Parameters.AddWithValue("@s",solicitudId);cmd.Parameters.AddWithValue("@key",eventKey+":NOTIF");cmd.Parameters.AddWithValue("@corr",Correlation(key));cmd.ExecuteNonQuery();}
                 const string email=@"INSERT INTO public.email_queue(to_address,subject,body,status,solicitud_id,created_at,proximo_intento,event_key,intentos,updated_at,tipo_notificacion,correlation_id) VALUES(@to,@sub,@body,'PENDIENTE',@s,NOW(),NOW(),@key,0,NOW(),@tipo,@corr) ON CONFLICT(event_key) WHERE event_key IS NOT NULL DO NOTHING;";
-                using(var cmd=new NpgsqlCommand(email,cn,tx)){cmd.Parameters.AddWithValue("@to",r.Email);cmd.Parameters.AddWithValue("@sub",titulo);cmd.Parameters.AddWithValue("@body","<p>"+System.Net.WebUtility.HtmlEncode(titulo)+"</p><p><a href=\""+System.Net.WebUtility.HtmlEncode(url)+"\">Abrir bandeja autenticada</a></p>");cmd.Parameters.AddWithValue("@s",solicitudId);cmd.Parameters.AddWithValue("@key",eventKey+":EMAIL");cmd.Parameters.AddWithValue("@tipo",tipo);cmd.Parameters.AddWithValue("@corr",Correlation(key));cmd.ExecuteNonQuery();}
+                 using(var cmd=new NpgsqlCommand(email,cn,tx)){cmd.Parameters.AddWithValue("@to",r.Email);cmd.Parameters.AddWithValue("@sub",titulo);cmd.Parameters.AddWithValue("@body",cuerpo+"<p><a href=\""+System.Net.WebUtility.HtmlEncode(url)+"\">Abrir bandeja autenticada</a></p>");cmd.Parameters.AddWithValue("@s",solicitudId);cmd.Parameters.AddWithValue("@key",eventKey+":EMAIL");cmd.Parameters.AddWithValue("@tipo",tipo);cmd.Parameters.AddWithValue("@corr",Correlation(key));cmd.ExecuteNonQuery();}
             }
         }
 
@@ -366,6 +375,6 @@ SELECT @s,@ea,@en,@u,@o,NOW() WHERE NOT EXISTS(SELECT 1 FROM public.aocr_evento_
         private static bool EmailValido(string value){try{return !string.IsNullOrWhiteSpace(value)&&string.Equals(new MailAddress(value.Trim()).Address,value.Trim(),StringComparison.OrdinalIgnoreCase);}catch{return false;}}
         private static BandejaAocrDirdacItemViewModel MapBandeja(NpgsqlDataReader rd){var estado=S(rd,"estado_actual");return new BandejaAocrDirdacItemViewModel{SolicitudId=I(rd,"codigo_solicitud"),NumeroSolicitud=S(rd,"numero_solicitud"),Compania=S(rd,"compania"),DocumentoId=I(rd,"codigo_documento"),Documento="AOCR",VersionDocumento=I(rd,"version_documento"),VersionExpediente=L(rd,"version_expediente"),FechaRemision=D(rd,"fecha_estado"),UsuarioRemitente=S(rd,"usuario_remitente"),Estado=estado,MinutosPendiente=I(rd,"minutos_pendiente"),PuedeDevolver=EsEstado(estado,AocrEstadosProceso.AocrPendienteDirdac),PuedeFirmar=EsEstado(estado,AocrEstadosProceso.AocrPendienteDirdac),HashDocumento=S(rd,"hash_pdf")};}
         private static string S(NpgsqlDataReader r,string n){return r[n]==DBNull.Value?null:Convert.ToString(r[n]);} private static int I(NpgsqlDataReader r,string n){return r[n]==DBNull.Value?0:Convert.ToInt32(r[n]);} private static int? NI(NpgsqlDataReader r,string n){return r[n]==DBNull.Value?(int?)null:Convert.ToInt32(r[n]);} private static long L(NpgsqlDataReader r,string n){return r[n]==DBNull.Value?0:Convert.ToInt64(r[n]);} private static bool B(NpgsqlDataReader r,string n){return r[n]!=DBNull.Value&&Convert.ToBoolean(r[n]);} private static DateTime D(NpgsqlDataReader r,string n){return r[n]==DBNull.Value?DateTime.MinValue:Convert.ToDateTime(r[n]);}
-        private sealed class Proceso{public int Id;public int SolicitudId;public int InspeccionId;public string Estado;public long Version;} private sealed class Documento{public int Id;public int Version;public bool Vigente;public string Estado;public string Ruta;public string Hash;public string RutaFirmada;public string HashFirmado;public string RolFirma;} private sealed class Recipient{public int Id;public string Email;}
+        private sealed class Proceso{public int Id;public int SolicitudId;public int InspeccionId;public string Estado;public long Version;public string Compania;} private sealed class Documento{public int Id;public int Version;public bool Vigente;public string Estado;public string Ruta;public string Hash;public string RutaFirmada;public string HashFirmado;public string RolFirma;} private sealed class Recipient{public int Id;public string Email;}
     }
 }

@@ -75,7 +75,6 @@
     var notasTexto = informe.Notas ?? string.Empty;
     var otrosAdjuntosTexto = informe.OtrosAdjuntos ?? string.Empty;
     var fechasInspeccionManual = informe.FechasInspeccionManual ?? string.Empty;
-    var lugarCanonico = inspeccion.Lugar ?? string.Empty;
     var numeroLicenciaInspector = !string.IsNullOrWhiteSpace(informe.NumeroLicenciaInspector)
         ? informe.NumeroLicenciaInspector
         : inspectorCedula;
@@ -116,7 +115,7 @@
             <div class="modal-header aocr-modal-header">
                 <div>
                     <h5 class="modal-title" id="modalInformeTecnicoLabel">Informe Técnico de Inspección</h5>
-                    <div>@informe.EstacionesInspeccionManual</div>
+                    <div>@vm.Estacion</div>
                     <small>Elaboración del Informe Técnico posterior a la finalización de la LV/EAE.</small>
                 </div>
                 <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Cerrar"></button>
@@ -234,8 +233,8 @@
                                             <small class="aocr-field-help">Seleccione una fecha única o un rango de inspección.</small>
                                         </div>
                                         <div class="aocr-form-field">
-                                            <label for="estacionesInspeccionManualFieldModal">Estación o cobertura</label>
-                                            <input type="text" id="estacionesInspeccionManualFieldModal" class="form-control" value="@lugarCanonico" readonly="readonly" />
+                                            <label for="estacionesInspeccionManualFieldModal">Estación</label>
+                                            <input type="text" id="estacionesInspeccionManualFieldModal" class="form-control" value="@vm.Estacion" readonly="readonly" />
                                         </div>
                                         <div class="aocr-form-field">
                                             <label>Cédula del inspector</label>

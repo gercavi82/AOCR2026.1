@@ -145,7 +145,7 @@
             mensajeBloqueoRevisionDocumentalInspector = "No se puede continuar porque existen documentos observados o subsanados pendientes de revisión documental.";
         }
     }
-    var esCoordinadorRevision = esAdministrador || usuarioTieneAlgunRol(new[] { "CoordinadorInspecciones", "Coordinador" });
+    var esCoordinadorRevision = esAdministrador || usuarioTieneAlgunRol(new[] { "CoordinadorInspecciones", "Coordinador", "Coordinacion" });
     var puedeGestionarCoordinacion = esAdministrador || usuarioTieneAlgunRol(rolesCoordinacionJefatura);
     var puedeGestionarInspector = (esAdministrador || esInspector) && !inspectorDebeRevisarDocumentos;
     var puedeVerificacion = puedeGestionarCoordinacion && transicionPermitida(EstadosInspeccion.VERIFICACION_SOLICITUD);
@@ -190,7 +190,8 @@
             || string.Equals(estadoActualNormalizado, EstadosInspeccion.OBSERVACION_DOCUMENTAL, System.StringComparison.OrdinalIgnoreCase));
     var esSolicitante = User.IsInRole("Solicitante");
     var esDirdac = usuarioTieneAlgunRol(new[] { "DIRDAC", "Direccion", "DirectorGeneral", "Director", "JefaturaTecnica", "Jefe" });
-    var puedeAbrirModalInformeTecnico = puedeEditarInformeTecnico || esCoordinadorRevision || esDirdac;
+    var puedeAbrirModalInformeTecnico = !(ViewBag.EsInspectorApoyoLv as bool? ?? false)
+        && (puedeEditarInformeTecnico || esCoordinadorRevision || esDirdac);
     var estadoInformeTecnico = informeTecnico != null && !string.IsNullOrWhiteSpace(informeTecnico.EstadoInforme)
         ? informeTecnico.EstadoInforme
         : (informeTecnico != null && informeTecnico.Finalizado ? "GENERADO" : "BORRADOR");
@@ -270,6 +271,9 @@
             ? estadoRevisionDocumental.MensajeBloqueoDocumental
             : "Debe completar la revisión documental y aceptar los documentos subsanados antes de iniciar la LV/EAE."));
     var informeTecnicoModalHabilitado = puedeAbrirLvEae && (!usaFlujoListaVerificacionOperacionalEae || listaVerificacionFirmada);
+    var urlFirmaNoConformidad = puedeAbrirModalInformeTecnico && informeTecnicoModalHabilitado && ViewBag.PuedeFirmarNcInspector == true
+        ? Url.Action("Detalle", "Inspeccion", new { id = Model.CodigoInspeccion, estacionId = ViewBag.EstacionSeleccionadaId, autoOpenInformeTecnico = true, autoFocusInformeFirma = true })
+        : null;
     var mensajeBloqueoInformeTecnico = !puedeAbrirLvEae
         ? "No se puede elaborar el informe técnico hasta que la documentación observada haya sido subsanada y aceptada."
         : (usaFlujoListaVerificacionOperacionalEae && !listaVerificacionFirmada
@@ -2876,7 +2880,9 @@
                                 CodigoInspeccion = Model.CodigoInspeccion,
                                 Solicitud = solicitud,
                                 ListaVerificacion = listaVerificacionOperacionalEae,
-                                PuedeEditar = (ViewBag.PuedeOperarLvEstacion as bool? ?? false) && puedeAbrirLvEae,
+                                PuedeEditar = puedeAbrirLvEae && ((ViewBag.PuedeOperarLvEstacion as bool? ?? false)
+                                    || (ViewBag.PuedeEditarLvEstacionComoApoyo as bool? ?? false)),
+                                PuedeFinalizar = (ViewBag.PuedeOperarLvEstacion as bool? ?? false) && puedeAbrirLvEae,
                                 PuedeFirmar = (ViewBag.PuedeOperarLvEstacion as bool? ?? false) && puedeAbrirLvEae && listaVerificacionOperacionalEae != null && listaVerificacionOperacionalEae.Finalizado && !listaVerificacionFirmada,
                                 EstaFirmada = listaVerificacionFirmada,
                                 UrlVisualizacion = tieneListaVerificacionVisualizable ? listaVerificacionOperacionalEaeUrl : string.Empty,
@@ -3056,6 +3062,12 @@
                                                         data-codigo-inspeccion="@Model.CodigoInspeccion">
                                                     <i class="fas fa-file-alt me-1"></i> Informe Técnico
                                                 </button>
+                                                if (!string.IsNullOrWhiteSpace(urlFirmaNoConformidad))
+                                                {
+                                                    <a class="btn btn-outline-primary" href="@urlFirmaNoConformidad">
+                                                        <i class="fas fa-signature me-1"></i> Firmar No Conformidad
+                                                    </a>
+                                                }
                                             }
                                             else
                                             {
@@ -3336,17 +3348,23 @@
             </div>
         </div>
 
-        @if (!usaFlujoListaVerificacionOperacionalEae
+        @{ var resultadoInsatisfactorioFirmado = informeTecnicoFirmadoInspector
+               && InformeTecnicoTemplateHelper.IsResultadoInsatisfactorio(informeTecnico.Resultado); }
+        @if ((esCoordinadorRevision && resultadoInsatisfactorioFirmado)
+            || (!usaFlujoListaVerificacionOperacionalEae
             && (esCoordinadorRevision
                 || informeEnviadoACoordinador
                 || informeDevueltoCoordinador
-                || string.Equals(estadoInformeTecnico, "APROBADO_COORDINADOR", System.StringComparison.OrdinalIgnoreCase)))
+                || string.Equals(estadoInformeTecnico, "APROBADO_COORDINADOR", System.StringComparison.OrdinalIgnoreCase))))
         {
             @* ══════════════════════════════════════════════════════════════
                SECCIÓN: COORDINADOR
                Bloque de revisión de solo lectura por el coordinador.
                ══════════════════════════════════════════════════════════════ *@
-            var requiereNc = informeTecnico != null && (informeTecnico.Resultado == "INSATISFACTORIO" || (informeTecnico.NoConformidades != null && informeTecnico.NoConformidades.Trim().Length > 0));
+            var requiereNc = resultadoInsatisfactorioFirmado
+                || (!usaFlujoListaVerificacionOperacionalEae && informeTecnico != null
+                    && (InformeTecnicoTemplateHelper.IsResultadoInsatisfactorio(informeTecnico.Resultado)
+                        || !string.IsNullOrWhiteSpace(informeTecnico.NoConformidades)));
             CapaModelo.NoConformidad nc = null;
             if (requiereNc && informeTecnico != null)
             {
@@ -3358,6 +3376,7 @@
                 CodigoInspeccion = Model.CodigoInspeccion,
                 InformeTecnico = informeTecnico,
                 EsCoordinador = esCoordinadorRevision,
+                SoloNoConformidad = usaFlujoListaVerificacionOperacionalEae,
                 EstadoInformeTecnico = estadoInformeTecnico,
                 RutaInformeVisual = rutaInformeVisual,
                 RequiereNoConformidad = requiereNc,
@@ -3937,13 +3956,21 @@
                         </div>
                     </div>
 
-                    @if (puedeRegistrarHallazgo)
-                    {
-                        <button class="btn btn-warning" type="button" data-bs-toggle="modal" data-bs-target="#modalHallazgo">
-                            <i class="fas fa-plus-circle"></i>
-                            Registrar hallazgo
-                        </button>
-                    }
+                    <div class="button-flow">
+                        @if (puedeRegistrarHallazgo)
+                        {
+                            <button class="btn btn-warning" type="button" data-bs-toggle="modal" data-bs-target="#modalHallazgo">
+                                <i class="fas fa-plus-circle"></i>
+                                Registrar hallazgo
+                            </button>
+                        }
+                        @if (!string.IsNullOrWhiteSpace(urlFirmaNoConformidad))
+                        {
+                            <a class="btn btn-primary" href="@urlFirmaNoConformidad">
+                                <i class="fas fa-signature me-1"></i> Firmar No Conformidad
+                            </a>
+                        }
+                    </div>
                 </div>
 
                 @if (hallazgosLista.Any())
@@ -4207,6 +4234,7 @@
                 {
                     @Html.AntiForgeryToken()
                     @Html.Hidden("CodigoInspeccion", Model.CodigoInspeccion)
+                    <input type="hidden" name="estacionId" value="@ViewBag.EstacionSeleccionadaId" />
 
                     <div class="mb-3">
                         <label class="form-label d-block">Severidad</label>

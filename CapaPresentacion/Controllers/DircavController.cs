@@ -131,9 +131,14 @@ namespace CapaPresentacion.Controllers
             }
 
             var activeTab = (tab ?? "documentacion").Trim().ToLowerInvariant();
+            if (activeTab == "designaciones")
+            {
+                return RedirectToAction("Bandeja", new { tab = "documentacion" });
+            }
+
             var tabsValidas = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
             {
-                "documentacion", "designaciones", "informes", "condiciones", "remision", "devueltos", "historial"
+                "documentacion", "informes", "condiciones", "remision", "devueltos", "historial"
             };
             if (!tabsValidas.Contains(activeTab))
             {
@@ -141,15 +146,12 @@ namespace CapaPresentacion.Controllers
             }
 
             ViewBag.ActiveTab = activeTab;
-            ViewBag.ContadorDocumentacion = _bandejaService.ContarDocumentacionPendienteAceptacion();
-            ViewBag.ContadorDesignaciones = _bandejaService.ContarDesignacionesPendientes();
+            var pendientes = _bandejaService.ObtenerPendientesAceptacionYDesignacion();
+            ViewBag.ContadorAceptacionYDesignacion = pendientes.Count;
             ViewBag.ContadorInformes = _bandejaService.ContarInformesPendientesRevision();
             ViewBag.ContadorCondiciones = _bandejaService.ContarCondicionesPendientesFirma();
             ViewBag.ContadorRemision = _bandejaService.ContarExpedientesPendientesRemisionDirdac();
 
-            ViewBag.DocumentacionPendiente = new List<SolicitudAOCR>();
-            ViewBag.DesignacionesPendientes = new List<SolicitudAOCR>();
-            ViewBag.DesignacionesFirmadas = new List<SolicitudAOCR>();
             ViewBag.InformesDisponibles = new List<SolicitudAOCR>();
             ViewBag.CondicionesPendientes = new List<AocrBandejaDocumentoRow>();
             ViewBag.ExpedientesRemision = new List<BandejaAocrDirdacItemViewModel>();
@@ -158,27 +160,12 @@ namespace CapaPresentacion.Controllers
 
             if (activeTab == "documentacion")
             {
-                var docPendiente = _bandejaService.ObtenerDocumentacionPendienteAceptacion()
-                    ?? new List<SolicitudAOCR>();
-                foreach (var item in docPendiente.Where(item => item != null))
+                foreach (var item in pendientes)
                 {
                     item.Estaciones = _estacionService.ObtenerEstacionesPorSolicitud(
                         item.CodigoSolicitud, item, _inspeccionDao.ListarPorSolicitud(item.CodigoSolicitud));
                 }
-                ViewBag.DocumentacionPendiente = docPendiente;
-            }
-            else if (activeTab == "designaciones")
-            {
-                var desigPendiente = _bandejaService.ObtenerDesignacionesPendientes()
-                    ?? new List<SolicitudAOCR>();
-                foreach (var item in desigPendiente.Where(item => item != null))
-                {
-                    item.Estaciones = _estacionService.ObtenerEstacionesPorSolicitud(
-                        item.CodigoSolicitud, item, _inspeccionDao.ListarPorSolicitud(item.CodigoSolicitud));
-                }
-                ViewBag.DesignacionesPendientes = desigPendiente;
-                ViewBag.DesignacionesFirmadas = _bandejaService.ObtenerDesignacionesFirmadas()
-                    ?? new List<SolicitudAOCR>();
+                ViewBag.PendientesAceptacionYDesignacion = pendientes;
             }
             else if (activeTab == "informes")
             {
@@ -219,6 +206,7 @@ namespace CapaPresentacion.Controllers
         // 2. DETALLE DE EXPEDIENTE PARA DIRCAV
         // =======================================================
         [HttpGet]
+        [OutputCache(Duration = 0, NoStore = true, VaryByParam = "*")]
         public ActionResult Detalle(int id)
         {
             if (id <= 0) return new HttpStatusCodeResult(400, "ID de solicitud inválido.");
@@ -228,8 +216,18 @@ namespace CapaPresentacion.Controllers
             solicitud.Estaciones = _estacionService.ObtenerEstacionesPorSolicitud(
                 id, solicitud, _inspeccionDao.ListarPorSolicitud(id));
             ViewBag.EstacionesSolicitud = solicitud.Estaciones;
-            ViewBag.ContextoRemisionDirdac = _finalWorkflowService.ObtenerContextoRemisionDircav(id);
+            var contextoRemision = _finalWorkflowService.ObtenerContextoRemisionDircav(id);
             ViewBag.TieneDesignacionFormal = new AocrDesignacionDAO().ObtenerDesignacionVigente(id) != null;
+            var documentos = new AocrDocumentoGeneradoDAO();
+            var condiciones = documentos.ObtenerUltimoPorSolicitudTipo(id, "CONDICIONES_LIMITACIONES");
+            var aocr = contextoRemision != null ? documentos.ObtenerUltimoPorSolicitudTipo(id, "RECONOCIMIENTO") : null;
+            ViewBag.AocrRemitidoDirdac = AocrFirmaPendientePolicy.EsAocrRemitido(aocr);
+            ViewBag.ContextoRemisionDirdac = AocrRolesInstitucionales.EsDircav(ObtenerRolActual())
+                && AocrFirmaPendientePolicy.PuedeRemitirAocrDircav(contextoRemision, aocr, condiciones)
+                ? contextoRemision : null;
+            ViewBag.PuedeAbrirFirmaCl = AocrRolesInstitucionales.EsDircav(ObtenerRolActual())
+                && DocumentosFinalesWorkflowDAO.CondicionesPendientesFirmaDePaquete(condiciones)
+                && new AocrFlujoValidacionService().PuedePrepararDocumentosFinales(id, out _, requiereAprobacion: true);
 
             return View(solicitud);
         }
@@ -289,7 +287,7 @@ namespace CapaPresentacion.Controllers
         // =======================================================
         [HttpPost]
         [ValidateAntiForgeryToken]
-        public ActionResult AceptarDocumentacion(int id, string observacion, int? versionEsperada = null)
+        public ActionResult AceptarDocumentacion(int id, string observacion, int? versionEsperada = null, bool volverAlDetalle = false)
         {
             var rol = ObtenerRolActual();
             var usuarioId = ObtenerUsuarioIdActual();
@@ -330,7 +328,9 @@ namespace CapaPresentacion.Controllers
             }
 
             TempData["Success"] = resultado.Mensaje;
-            return RedirectToAction("Bandeja", new { tab = "designaciones" });
+            if (volverAlDetalle)
+                return RedirectToAction("Detalle", new { id });
+            return RedirectToAction("Bandeja", new { tab = "documentacion" });
         }
 
         // =======================================================
@@ -392,7 +392,7 @@ namespace CapaPresentacion.Controllers
         // =======================================================
         [HttpPost]
         [ValidateAntiForgeryToken]
-        public ActionResult DesignarInspector(int id, string inspectorCedula, string inspectorApoyoCedula, string observacion, int? estacionId, int? versionEsperada = null)
+        public ActionResult DesignarInspector(int id, string inspectorCedula, string inspectorApoyoCedula, string observacion, int? estacionId, int? versionEsperada = null, bool volverAlDetalle = false)
         {
             var rol = ObtenerRolActual();
             var usuarioId = ObtenerUsuarioIdActual();
@@ -434,7 +434,7 @@ namespace CapaPresentacion.Controllers
                 }
                 if (resultado.HttpStatusCode == 409)
                 {
-                    return new HttpStatusCodeResult(409, resultado.Mensaje);
+                    return ResponderConflictoFirma(id, resultado.Mensaje);
                 }
                 if (resultado.HttpStatusCode == 404)
                 {
@@ -451,7 +451,9 @@ namespace CapaPresentacion.Controllers
             }
 
             TempData["Success"] = resultado.Mensaje;
-            return RedirectToAction("Bandeja", new { tab = "designaciones" });
+            if (volverAlDetalle)
+                return RedirectToAction("Detalle", new { id });
+            return RedirectToAction("Bandeja", new { tab = "documentacion" });
         }
 
         // =======================================================
@@ -621,7 +623,7 @@ namespace CapaPresentacion.Controllers
             }
 
             TempData["Success"] = resultado.Mensaje;
-            return RedirectToAction("Bandeja", new { tab = "designaciones" });
+            return RedirectToAction("Bandeja", new { tab = "documentacion" });
         }
 
         // =======================================================
@@ -870,6 +872,10 @@ namespace CapaPresentacion.Controllers
             {
                 return new HttpStatusCodeResult(400, "Datos de solicitud inválidos.");
             }
+
+            var condicionesPaquete = new DocumentosFinalesWorkflowDAO().ObtenerVigente(request.SolicitudId, "CONDICIONES_LIMITACIONES");
+            if (condicionesPaquete != null)
+                return new HttpStatusCodeResult(409, "Abra la firma de CL desde los documentos finales del expediente.");
 
             // Extraer archivo de certificado si fue cargado en la petición
             var archivo = certificadoDigital;

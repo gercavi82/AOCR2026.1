@@ -22,6 +22,13 @@ namespace CapaDatos.Constants
         public const string DesignacionPendienteFirmaDircav = "DESIGNACION_PENDIENTE_FIRMA_DIRCAV";
         public const string DesignacionFirmadaDircav = "DESIGNACION_FIRMADA_DIRCAV";
 
+        public static bool PermiteDesignacionDircav(string estado)
+        {
+            return string.Equals(estado, DocumentacionAceptadaDircav, System.StringComparison.OrdinalIgnoreCase)
+                || string.Equals(estado, PendienteDesignacionDircav, System.StringComparison.OrdinalIgnoreCase)
+                || string.Equals(estado, DesignacionPendienteFirmaDircav, System.StringComparison.OrdinalIgnoreCase);
+        }
+
         // 2. Etapa de Inspección y LV
         public const string InspeccionEnEjecucion = "INSPECCION_EN_EJECUCION";
         public const string LvFirmadaInspector = "LV_FIRMADA_INSPECTOR";

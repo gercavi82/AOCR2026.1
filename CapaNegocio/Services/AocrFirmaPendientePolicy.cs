@@ -1,5 +1,6 @@
 using System;
 using CapaDatos.Constants;
+using CapaModelo;
 using CapaModelo.Common;
 
 namespace CapaNegocio.Services
@@ -12,6 +13,43 @@ namespace CapaNegocio.Services
     {
         public const string DocumentoAocr = "AOCR";
         public const string DocumentoCondiciones = "CONDICIONES";
+
+        public static bool EsClFirmadaVigente(AocrDocumentoGenerado documento)
+        {
+            return documento != null && documento.Vigente && !string.IsNullOrWhiteSpace(documento.RutaPdfFirmado)
+                && (string.Equals(documento.Estado, AocrEstadosProceso.CondicionesFirmadasDcav, StringComparison.OrdinalIgnoreCase)
+                    || string.Equals(documento.Estado, AocrEstadosProceso.ClFirmadaDircav, StringComparison.OrdinalIgnoreCase));
+        }
+
+        public static bool EsAocrRemitido(AocrDocumentoGenerado documento)
+        {
+            return documento != null && documento.Vigente
+                && (string.Equals(documento.Estado, AocrEstadosProceso.AocrPendienteDirdac, StringComparison.OrdinalIgnoreCase)
+                    || !string.IsNullOrWhiteSpace(documento.RutaPdfFirmado));
+        }
+
+        public static bool PuedeRemitirAocrDircav(BandejaAocrDirdacItemViewModel contexto,
+            AocrDocumentoGenerado aocr, AocrDocumentoGenerado condiciones)
+        {
+            if (contexto == null || aocr == null || !aocr.Vigente || contexto.DocumentoId != aocr.CodigoDocumento
+                || contexto.VersionDocumento != aocr.VersionDocumento || EsAocrRemitido(aocr)
+                || string.IsNullOrWhiteSpace(aocr.HashPdf) || string.IsNullOrWhiteSpace(aocr.RutaDocumento)
+                || !EsClFirmadaVigente(condiciones) || !AocrRolesInstitucionales.EsDircav(condiciones.RolFirma)
+                || string.IsNullOrWhiteSpace(condiciones.HashPdfFirmado))
+                return false;
+
+            switch (contexto.Estado)
+            {
+                case AocrEstadosProceso.ClFirmadaDircav:
+                case AocrEstadosProceso.PendienteRevisionFinalDircav:
+                case AocrEstadosProceso.DocumentosFinalesPorGenerar:
+                case AocrEstadosProceso.DocumentosFinalesEnFirma:
+                case AocrEstadosProceso.DevueltoDircav:
+                    return true;
+                default:
+                    return false;
+            }
+        }
 
         public static bool Coincide(AocrBandejaDocumentoRow fila, string documentoPendiente)
         {

@@ -63,6 +63,7 @@ namespace CapaPresentacion.Models.ViewModels
         public bool RequiereNoConformidad { get; set; }
         public CapaModelo.NoConformidad NoConformidad { get; set; }
         public bool PuedeFirmarNoConformidad { get; set; }
+        public bool PuedeRegistrarAvisoHallazgosRt { get; set; }
 
         public FirmaInspectorPanelVm()
         {
@@ -77,6 +78,7 @@ namespace CapaPresentacion.Models.ViewModels
         public SolicitudAOCR Solicitud { get; set; }
         public ListaVerificacionOperacionalEae ListaVerificacion { get; set; }
         public bool PuedeEditar { get; set; }
+        public bool PuedeFinalizar { get; set; }
         public bool PuedeFirmar { get; set; }
         public bool EstaFirmada { get; set; }
         public string UrlVisualizacion { get; set; }
@@ -116,6 +118,7 @@ namespace CapaPresentacion.Models.ViewModels
     public class InformeTecnicoModalVm
     {
         public int CodigoInspeccion { get; set; }
+        public string Estacion { get; set; }
         public Inspeccion Inspeccion { get; set; }
         public SolicitudAOCR Solicitud { get; set; }
         public InspeccionInformeTecnico InformeTecnico { get; set; }
@@ -167,6 +170,7 @@ namespace CapaPresentacion.Models.ViewModels
         public int CodigoInspeccion { get; set; }
         public InspeccionInformeTecnico InformeTecnico { get; set; }
         public bool EsCoordinador { get; set; }
+        public bool SoloNoConformidad { get; set; }
         public string EstadoInformeTecnico { get; set; }
         public string RutaInformeVisual { get; set; }
         
@@ -290,6 +294,10 @@ namespace CapaPresentacion.Models.ViewModels
         public bool InformeFirmadoInspectorDisponible { get; set; }
         public string MensajePdfFirmadoInspector { get; set; }
         public bool PuedeAprobarDecisionFinal { get; set; }
+        public bool RevisaEstacionesParaFirmaCl { get; set; }
+        public string Estacion { get; set; }
+        public string UrlSiguienteEstacion { get; set; }
+        public string UrlAprobacionFinalCl { get; set; }
         public bool PuedeDevolverConObservacion { get; set; }
         public bool PuedeReenviarNotificacionRt { get; set; }
         public bool RequiereFirmaDireccion { get; set; }

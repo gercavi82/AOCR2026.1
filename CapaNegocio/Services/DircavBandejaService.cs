@@ -38,12 +38,13 @@ namespace CapaNegocio.Services
         public List<SolicitudAOCR> ObtenerDocumentacionPendienteAceptacion()
         {
             var solicitudes = _solicitudDao.ObtenerTodos() ?? new List<SolicitudAOCR>();
-            return solicitudes.Where(s =>
-                (string.Equals(s.Estado, AocrEstadosProceso.PendienteDircav, StringComparison.OrdinalIgnoreCase)
-                 || string.Equals(s.Estado, AocrEstadosProceso.PendienteAceptacionDircav, StringComparison.OrdinalIgnoreCase))
-                && !string.Equals(s.Estado, AocrEstadosProceso.PendienteCoordinador, StringComparison.OrdinalIgnoreCase)
-                && !string.Equals(s.Estado, AocrEstadosProceso.DevueltoInspector, StringComparison.OrdinalIgnoreCase)
-            ).ToList();
+            return solicitudes.Where(EsDocumentacionPendienteAceptacion).ToList();
+        }
+
+        public static bool EsDocumentacionPendienteAceptacion(SolicitudAOCR solicitud)
+        {
+            return string.Equals(solicitud.Estado, AocrEstadosProceso.PendienteDircav, StringComparison.OrdinalIgnoreCase)
+                || string.Equals(solicitud.Estado, AocrEstadosProceso.PendienteAceptacionDircav, StringComparison.OrdinalIgnoreCase);
         }
 
         public int ContarDocumentacionPendienteAceptacion()
@@ -55,13 +56,20 @@ namespace CapaNegocio.Services
         public List<SolicitudAOCR> ObtenerDesignacionesPendientes()
         {
             var solicitudes = _solicitudDao.ObtenerTodos() ?? new List<SolicitudAOCR>();
-            return solicitudes.Where(s =>
-                string.Equals(s.Estado, AocrEstadosProceso.PendienteDesignacionDircav, StringComparison.OrdinalIgnoreCase)
-                || string.Equals(s.Estado, AocrEstadosProceso.DocumentacionAceptadaDircav, StringComparison.OrdinalIgnoreCase)
-                || string.Equals(s.Estado, AocrEstadosProceso.DesignacionPendienteFirmaDircav, StringComparison.OrdinalIgnoreCase)
+            return solicitudes.Where(EsDesignacionPendiente).ToList();
+        }
+
+        private static bool EsDesignacionPendiente(SolicitudAOCR s)
+        {
+            return AocrEstadosProceso.PermiteDesignacionDircav(s.Estado)
                 || (string.Equals(s.Estado, EstadoSolicitud.RequiereInspeccion, StringComparison.OrdinalIgnoreCase)
-                    && !string.IsNullOrWhiteSpace(s.TecnicoResponsableCedula))
-            ).ToList();
+                    && !string.IsNullOrWhiteSpace(s.TecnicoResponsableCedula));
+        }
+
+        public List<SolicitudAOCR> ObtenerPendientesAceptacionYDesignacion()
+        {
+            var solicitudes = _solicitudDao.ObtenerTodos() ?? new List<SolicitudAOCR>();
+            return solicitudes.Where(s => EsDocumentacionPendienteAceptacion(s) || EsDesignacionPendiente(s)).ToList();
         }
 
         public int ContarDesignacionesPendientes()

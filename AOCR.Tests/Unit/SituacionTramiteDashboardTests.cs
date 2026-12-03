@@ -50,6 +50,29 @@ namespace AOCR.Tests.Unit
             Assert.AreEqual("Inspecciones", firmada.Situacion);
         }
 
+        [DataTestMethod]
+        [DataRow(null, null, false, "RT", "Inspección insatisfactoria")]
+        [DataRow("FIRMADA_COORDINADOR", "SIN_INSPECCION", false, "RT", "Pendiente de subsanación")]
+        [DataRow("SUBSANACION_DEVUELTA", "SIN_INSPECCION", false, "RT", "Pendiente de subsanación")]
+        [DataRow("FIRMADA_COORDINADOR", "CON_INSPECCION", false, "RT", "Pendiente de solicitar nueva inspección")]
+        [DataRow("FIRMADA_COORDINADOR", "CON_INSPECCION", true, "INSPECTOR", "Inspecciones")]
+        [DataRow("SUBSANADA_RT", "SIN_INSPECCION", false, "INSPECTOR", "Inspecciones")]
+        public void HallazgoFirmado_MuestraLaGestionPendienteParaElRt(string estadoNc, string ruta, bool nuevaInspeccion,
+            string responsable, string situacionEsperada)
+        {
+            var situacion = SituacionTramiteDashboardHelper.ResolverHallazgoParaRt(new[]
+            {
+                new CapaModelo.HallazgoInspeccionFirmado
+                {
+                    EstadoNoConformidad = estadoNc, RutaNoConformidad = ruta, TieneNuevaInspeccion = nuevaInspeccion
+                }
+            });
+            var resultado = SituacionTramiteDashboardHelper.Resolver("En Inspeccion", true, true, false, null, null,
+                AocrEstadosProceso.InformeTecnicoFirmadoInspector, situacion);
+            Assert.AreEqual(responsable, resultado.Responsable);
+            StringAssert.StartsWith(resultado.Situacion, situacionEsperada);
+        }
+
         [TestMethod]
         public void EnvioRegistradoEnFlujoCentral_ActualizaSituacionAunqueLaSolicitudSigaEnInspeccion()
         {

@@ -332,8 +332,8 @@
 
     /* Action button */
     .sol-act {
-        width: 32px;
-        height: 32px;
+        min-height: 32px;
+        padding: 0 10px;
         border-radius: 8px;
         border: 1px solid var(--c-border);
         background: var(--c-surface);
@@ -341,14 +341,22 @@
         align-items: center;
         justify-content: center;
         font-size: .78rem;
+        font-weight: 600;
         color: var(--c-primary);
         text-decoration: none;
+        white-space: nowrap;
         transition: all var(--transition);
     }
     .sol-act:hover {
         background: var(--c-primary-soft);
         border-color: var(--c-primary);
         color: var(--c-primary);
+    }
+
+    a.sol-company {
+        color: var(--c-primary);
+        text-decoration: underline;
+        text-underline-offset: .15em;
     }
 
     /* Empty state */
@@ -426,9 +434,12 @@
             <button class="sol-filter active" data-filter="all"><i class="fas fa-border-all" style="margin-right:4px;"></i> Todos</button>
             <button class="sol-filter" data-filter="tramite"><i class="fas fa-circle" style="color:#d4a017;"></i> En Trámite</button>
             <button class="sol-filter" data-filter="aprobado"><i class="fas fa-circle" style="color:#27ae60;"></i> Aprobados</button>
-            <button class="sol-filter" data-filter="observado"><i class="fas fa-circle" style="color:#c0392b;"></i> Observados</button>
+            <button type="button" class="sol-filter" data-filter="observado" aria-describedby="ayudaSolicitudesObservadas"><i class="fas fa-circle" style="color:#c0392b;"></i> Observados</button>
         </div>
     </div>
+    <p id="ayudaSolicitudesObservadas" class="small text-muted mt-2 mb-2" hidden>
+        Para ver los hallazgos y las opciones de subsanación, seleccione el nombre de la compañía o pulse <strong>Abrir expediente</strong> en su fila.
+    </p>
 
     @* Table card *@
     <div class="sol-card">
@@ -444,7 +455,7 @@
                         <th>Estado</th>
                         <th class="text-end">Viáticos</th>
                         <th>Cat</th>
-                        <th style="width:60px;">Acción</th>
+                        <th>Acción</th>
                     </tr>
                 </thead>
                 <tbody></tbody>
@@ -579,7 +590,7 @@
                         item.st || '',
                         item.viat || 0,
                         item.cat || '',
-                        item.id
+                        item.urlDetalle || ''
                     ];
                 });
 
@@ -608,8 +619,10 @@
                         },
                         {
                             title: 'Compañía',
-                            render: function(data) {
-                                return '<span class="sol-company" title="' + $('<span>').text(data).html() + '">' + $('<span>').text(data).html() + '</span>';
+                            responsivePriority: 1,
+                            render: function(data, type, row) {
+                                if (type !== 'display') return data;
+                                return $('<a>').addClass('sol-company').attr('href', row[8]).text(data).prop('outerHTML');
                             }
                         },
                         {
@@ -641,7 +654,7 @@
                             orderable: false,
                             searchable: false,
                             render: function(data) {
-                                return '<a class="sol-act" href="' + '@Url.Action("Detalle", "SolicitudAOCR")' + '/' + Number(data) + '" title="Ver detalle"><i class="fas fa-eye"></i></a>';
+                                return $('<a>').addClass('sol-act').attr('href', data).text('Abrir expediente').prop('outerHTML');
                             }
                         }
                     ],
@@ -694,6 +707,7 @@
             $('.sol-filter').removeClass('active');
             $(this).addClass('active');
             filtroActivo = $(this).data('filter');
+            $('#ayudaSolicitudesObservadas').prop('hidden', filtroActivo !== 'observado');
             if (dtTable) {
                 dtTable.draw();
             }

@@ -51,6 +51,39 @@ namespace AOCR.Tests.Integration
         }
 
         [TestMethod]
+        public void FirmaNc_HabilitaInformeInsatisfactorioFirmado()
+        {
+            var validar = typeof(InspeccionController).GetMethod("InformeHabilitadoParaFirmaNc",
+                BindingFlags.Static | BindingFlags.NonPublic);
+            var informe = Completo();
+            informe.Finalizado = true;
+            informe.FirmadoInspector = true;
+            Assert.IsFalse((bool)validar.Invoke(null, new object[] { informe }));
+
+            informe.Resultado = "insatisfactorio";
+            Assert.IsTrue((bool)validar.Invoke(null, new object[] { informe }));
+
+            informe.FirmadoInspector = false;
+            Assert.IsFalse((bool)validar.Invoke(null, new object[] { informe }));
+
+            informe.FirmadoInspector = true;
+            informe.EstadoInforme = "DEVUELTO_COORDINADOR";
+            Assert.IsFalse((bool)validar.Invoke(null, new object[] { informe }));
+        }
+
+        [DataTestMethod]
+        [DataRow("BORRADOR", true)]
+        [DataRow("DEVUELTA_INSPECTOR", true)]
+        [DataRow("FIRMADA_INSPECTOR", false)]
+        [DataRow("CERRADA", false)]
+        public void FirmaNc_RespetaEstadoDeLaNoConformidad(string estado, bool habilitada)
+        {
+            var validar = typeof(InspeccionController).GetMethod("EstadoNcPermiteFirmaInspector",
+                BindingFlags.Static | BindingFlags.NonPublic);
+            Assert.AreEqual(habilitada, (bool)validar.Invoke(null, new object[] { new NoConformidad { Estado = estado } }));
+        }
+
+        [TestMethod]
         public void PostManipulado_ConservaCamposRetiradosYHallazgos()
         {
             var actual = Completo();

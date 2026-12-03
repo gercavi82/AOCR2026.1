@@ -1,18 +1,29 @@
 @model CapaModelo.SolicitudAOCR
 @using CapaModelo
+@using CapaDatos.Constants
 @{
     ViewBag.Title = "Expediente DIRCAV #" + Model.NumeroSolicitud;
     Layout = "~/Views/Shared/_LayoutAOCR.cshtml";
     var estaciones = Model.Estaciones ?? new List<SolicitudEstacionInspeccion>();
     var tieneDesignacionFormal = ViewBag.TieneDesignacionFormal == true;
-    var puedeAceptarDocumentacion = string.Equals(Model.Estado, "PENDIENTE_DIRCAV", StringComparison.OrdinalIgnoreCase);
-    var faseDocumental = new[] { "PENDIENTE_DIRCAV", "DOCUMENTACION_ACEPTADA_DIRCAV", "PENDIENTE_DESIGNACION_DIRCAV", "DESIGNACION_PENDIENTE_FIRMA_DIRCAV", "DEVUELTO_COORDINADOR" }.Contains(Model.Estado);
+    var puedeAceptarDocumentacion = string.Equals(Model.Estado, AocrEstadosProceso.PendienteDircav, StringComparison.OrdinalIgnoreCase);
+    var puedeDesignarInspector = AocrEstadosProceso.PermiteDesignacionDircav(Model.Estado);
+    var devueltoACoordinacion = string.Equals(Model.Estado, AocrEstadosProceso.DevueltoCoordinador, StringComparison.OrdinalIgnoreCase);
+    var faseDocumental = puedeAceptarDocumentacion || puedeDesignarInspector || devueltoACoordinacion;
 }
 
 <div class="container-fluid py-3">
+    @if (TempData["Success"] != null)
+    {
+        <div class="alert alert-success" role="status">@TempData["Success"]</div>
+    }
     @if (TempData["Error"] != null)
     {
         <div class="alert alert-danger" role="alert">@TempData["Error"]</div>
+    }
+    @if (TempData["Warning"] != null)
+    {
+        <div class="alert alert-warning" role="status">@TempData["Warning"]</div>
     }
     <div class="d-flex justify-content-between align-items-center mb-3">
         <div>
@@ -77,6 +88,7 @@
                         {
                             @Html.AntiForgeryToken()
                             @Html.Hidden("id", Model.CodigoSolicitud)
+                            <input type="hidden" name="volverAlDetalle" value="true" />
                             if (puedeAceptarDocumentacion)
                             {
                                 <button type="submit" class="btn btn-success btn-sm w-100"><i class="fas fa-check me-1"></i>Aceptar Documentación</button>
@@ -86,7 +98,7 @@
                                 <button type="button" class="btn btn-secondary btn-sm w-100" disabled>Aceptación no disponible en este estado</button>
                             }
                         }
-                        @if (string.Equals(Model.Estado, "DEVUELTO_COORDINADOR", StringComparison.OrdinalIgnoreCase))
+                        @if (devueltoACoordinacion)
                         {
                             <p class="small mt-2 mb-0">Coordinación debe revisar y remitir nuevamente el expediente a DCAV antes de su aceptación.</p>
                         }
@@ -113,14 +125,26 @@
                     <div class="p-3 border rounded h-100 bg-light">
                         <h6 class="fw-bold text-primary"><i class="fas fa-user-check me-1"></i>3. Designar Inspector</h6>
                         <p class="small text-muted mb-2">Designa formalmente al Inspector responsable y apoyo (AC-05).</p>
-                        @using (Html.BeginForm("DesignarInspector", "Dircav", FormMethod.Post))
+                        @if (puedeDesignarInspector)
                         {
-                            @Html.AntiForgeryToken()
-                            @Html.Hidden("id", Model.CodigoSolicitud)
-                            <input type="text" name="inspectorCedula" class="form-control form-control-sm mb-1" placeholder="Cédula/Usuario Inspector Principal..." value="@Model.TecnicoResponsableCedula" required />
-                            <input type="text" name="inspectorApoyoCedula" class="form-control form-control-sm mb-1" placeholder="Cédula Inspector Apoyo (Opcional)..." value="@Model.InspectorApoyoCedula" />
-                            <input type="text" name="observacion" class="form-control form-control-sm mb-2" placeholder="Motivo o notas de designación..." />
-                            <button type="submit" class="btn btn-primary btn-sm w-100"><i class="fas fa-user-tag me-1"></i>Designar / Reasignar Inspector</button>
+                            using (Html.BeginForm("DesignarInspector", "Dircav", FormMethod.Post))
+                            {
+                                @Html.AntiForgeryToken()
+                                @Html.Hidden("id", Model.CodigoSolicitud)
+                                <input type="hidden" name="volverAlDetalle" value="true" />
+                                <input type="text" name="inspectorCedula" class="form-control form-control-sm mb-1" placeholder="Cédula/Usuario Inspector Principal..." value="@Model.TecnicoResponsableCedula" required />
+                                <input type="text" name="inspectorApoyoCedula" class="form-control form-control-sm mb-1" placeholder="Cédula Inspector Apoyo (Opcional)..." value="@Model.InspectorApoyoCedula" />
+                                <input type="text" name="observacion" class="form-control form-control-sm mb-2" placeholder="Motivo o notas de designación..." />
+                                <button type="submit" class="btn btn-primary btn-sm w-100"><i class="fas fa-user-tag me-1"></i>@(tieneDesignacionFormal ? "Reasignar Inspector" : "Designar Inspector")</button>
+                            }
+                        }
+                        else if (puedeAceptarDocumentacion)
+                        {
+                            <p class="small mb-0">Primero pulse <strong>Aceptar Documentación</strong>. Después podrá designar al inspector en este expediente.</p>
+                        }
+                        else
+                        {
+                            <p class="small mb-0">La designación estará disponible después de que Coordinación remita el expediente y DIRCAV acepte la documentación.</p>
                         }
                     </div>
                 </div>
@@ -148,7 +172,7 @@
                             <p class="small text-muted mb-3">Documento con membrete oficial DGAC, inspector designado y fechas independientes por estación.</p>
                             @if (!tieneDesignacionFormal)
                             {
-                                <div class="alert alert-info" role="status">La vista previa es un borrador. Para firmar, complete primero la aceptación documental y registre al inspector mediante <strong>Designar / Reasignar Inspector</strong>.</div>
+                                <div class="alert alert-info" role="status">La vista previa es un borrador. El oficio se podrá firmar después de registrar la designación formal del inspector.</div>
                             }
                             <div class="d-flex flex-wrap gap-2">
                                 <a href="@Url.Action("VistaPreviaDesignacion", "Dircav", new { id = Model.CodigoSolicitud })" target="_blank" class="btn btn-sm btn-outline-secondary">
@@ -177,37 +201,35 @@
                 }
 
                 }
-                <!-- 4. Firmar Condiciones y Limitaciones -->
-                <div class="col-md-6 mt-3">
-                    <div class="p-3 border rounded h-100 bg-light">
-                        <h6 class="fw-bold text-danger"><i class="fas fa-signature me-1"></i>4. Firmar Condiciones y Limitaciones</h6>
-                        <p class="small text-muted mb-2">Firma digital exclusiva DIRCAV de C&L previa a la remisión a DIRDAC.</p>
-                        @using (Html.BeginForm("FirmarCondiciones", "Dircav", FormMethod.Post))
-                        {
-                            @Html.AntiForgeryToken()
-                            @Html.Hidden("id", Model.CodigoSolicitud)
-                            <button type="submit" class="btn btn-danger btn-sm w-100"><i class="fas fa-file-signature me-1"></i>Firmar C&L (DIRCAV)</button>
-                        }
+                @if (ViewBag.PuedeAbrirFirmaCl == true)
+                {
+                    <div class="col-md-6 mt-3">
+                        <a class="btn btn-success w-100" href="@Url.Action("Index", "FirmaAocr", new { solicitudId = Model.CodigoSolicitud })">
+                            <i class="fas fa-file-signature me-1"></i>Aprobación final - Firma CL
+                        </a>
                     </div>
-                </div>
+                }
 
-                <!-- 4. Remitir a DIRDAC -->
-                <div class="col-md-12 mt-3">
-                    <div class="p-3 border rounded bg-light">
-                        <h6 class="fw-bold text-primary"><i class="fas fa-paper-plane me-1"></i>4. Remitir Expediente Aprobado a DIRDAC</h6>
-                        <p class="small text-muted mb-2">Habiendo completado la revisión y firma de C&L, remite el AOCR al Director General (DIRDAC) para su firma y legalización final.</p>
-                        @{ var contextoRemision = ViewBag.ContextoRemisionDirdac as CapaModelo.BandejaAocrDirdacItemViewModel; }
+                @if (ViewBag.AocrRemitidoDirdac == true)
+                {
+                    <div class="col-md-12 mt-3">
+                        <span class="badge bg-success">AOCR remitido a DIRDAC</span>
+                    </div>
+                }
+                else if (ViewBag.ContextoRemisionDirdac is BandejaAocrDirdacItemViewModel contextoRemision)
+                {
+                    <div class="col-md-12 mt-3">
                         @using (Html.BeginForm("RemitirAocrDirdac", "Dircav", FormMethod.Post, new { data_confirm = "¿Remitir el AOCR vigente a DIRDAC?" }))
                         {
                             @Html.AntiForgeryToken()
                             @Html.Hidden("SolicitudId", Model.CodigoSolicitud)
-                            @Html.Hidden("DocumentoId", contextoRemision != null ? contextoRemision.DocumentoId : 0)
-                            @Html.Hidden("VersionAocrEsperada", contextoRemision != null ? contextoRemision.VersionDocumento : 0)
-                            @Html.Hidden("VersionEsperada", contextoRemision != null ? contextoRemision.VersionExpediente : 0)
-                            <button type="submit" class="btn btn-primary btn-sm btn-prevenir-doble" @(contextoRemision == null ? "disabled" : null)><i class="fas fa-share me-1"></i>Remitir a DIRDAC para Firma Final</button>
+                            @Html.Hidden("DocumentoId", contextoRemision.DocumentoId)
+                            @Html.Hidden("VersionAocrEsperada", contextoRemision.VersionDocumento)
+                            @Html.Hidden("VersionEsperada", contextoRemision.VersionExpediente)
+                            <button type="submit" class="btn btn-primary btn-sm btn-prevenir-doble"><i class="fas fa-share me-1"></i>Remitir a DIRDAC para Firma Final</button>
                         }
                     </div>
-                </div>
+                }
             </div>
         </div>
     </div>
@@ -254,3 +276,11 @@
 </div>
 
 @Html.Partial("~/Views/Shared/_SeguimientoFinalAOCR.cshtml",Model.CodigoSolicitud)
+
+<script>
+    window.addEventListener('pageshow', function (event) {
+        if (event.persisted) {
+            window.location.reload();
+        }
+    });
+</script>

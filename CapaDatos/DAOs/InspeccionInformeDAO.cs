@@ -10,6 +10,72 @@ namespace CapaDatos.DAOs
 {
     public class InspeccionInformeDAO
     {
+        public List<HallazgoInspeccionFirmado> ListarHallazgosFirmados(int[] solicitudes)
+        {
+            var hallazgos = new List<HallazgoInspeccionFirmado>();
+            if (solicitudes.Length == 0) return hallazgos;
+
+            const string sql = @"WITH informes_vigentes AS (
+    SELECT DISTINCT ON (r.codigo_inspeccion, r.estacion_id)
+        i.codigo_solicitud, r.codigo_inspeccion, r.codigo_informe, r.estacion_id,
+        r.resultado, r.finalizado, r.firmado_inspector, r.ruta_documento_firmado,
+        r.estado_informe, r.no_conformidades
+    FROM public.aocr_tbinforme_inspeccion r
+    JOIN public.aocr_tbinspeccion i ON i.codigo_inspeccion = r.codigo_inspeccion
+    WHERE i.codigo_solicitud = ANY(@solicitudes)
+    ORDER BY r.codigo_inspeccion, r.estacion_id, r.version DESC, r.codigo_informe DESC
+)
+SELECT r.codigo_solicitud, r.codigo_informe,
+    COALESCE(NULLIF(TRIM(e.estacion_codigo), ''), e.estacion_nombre, '') AS estacion,
+    COALESCE(r.no_conformidades, '') AS hallazgos,
+    COALESCE(nc.estado, ''), COALESCE(nc.tipo_ruta, ''), COALESCE(nc.tiene_nueva_inspeccion, FALSE),
+    r.codigo_inspeccion, r.estacion_id
+FROM informes_vigentes r
+LEFT JOIN public.aocr_tbsolicitud_estacion e ON e.id = r.estacion_id AND e.solicitud_id = r.codigo_solicitud
+LEFT JOIN LATERAL (
+    SELECT n.estado, n.tipo_ruta, (to_jsonb(n)->>'codigo_inspeccion_nueva') IS NOT NULL
+        OR (to_jsonb(n)->>'codigo_solicitud_nueva') IS NOT NULL AS tiene_nueva_inspeccion
+    FROM public.aocr_tbnoconformidad n
+    WHERE n.codigo_informe = r.codigo_informe AND n.codigo_solicitud = r.codigo_solicitud
+    ORDER BY n.version DESC, n.codigo_no_conformidad DESC LIMIT 1
+) nc ON TRUE
+WHERE r.finalizado AND r.firmado_inspector
+    AND UPPER(TRIM(r.resultado)) = 'INSATISFACTORIO'
+    AND NULLIF(TRIM(r.ruta_documento_firmado), '') IS NOT NULL
+    AND UPPER(COALESCE(r.estado_informe, '')) NOT LIKE '%DEVUELT%'
+    AND UPPER(COALESCE(r.estado_informe, '')) NOT LIKE '%RECHAZ%'
+    AND UPPER(COALESCE(nc.estado, '')) <> 'CERRADA'
+ORDER BY r.codigo_informe;";
+
+            using (var cn = new NpgsqlConnection(_cs))
+            using (var cmd = new NpgsqlCommand(sql, cn))
+            {
+                cn.Open();
+                EnsureSchema(cn);
+                cmd.Parameters.AddWithValue("@solicitudes", solicitudes);
+                using (var rd = cmd.ExecuteReader())
+                {
+                    while (rd.Read())
+                    {
+                        hallazgos.Add(new HallazgoInspeccionFirmado
+                        {
+                            CodigoSolicitud = rd.GetInt32(0),
+                            CodigoInforme = rd.GetInt32(1),
+                            Estacion = rd.GetString(2),
+                            Hallazgos = rd.GetString(3),
+                            EstadoNoConformidad = rd.GetString(4),
+                            RutaNoConformidad = rd.GetString(5),
+                            TieneNuevaInspeccion = rd.GetBoolean(6),
+                            CodigoInspeccion = rd.GetInt32(7),
+                            EstacionId = rd.IsDBNull(8) ? (int?)null : rd.GetInt32(8)
+                        });
+                    }
+                }
+            }
+
+            return hallazgos;
+        }
+
         public List<int> ListarSolicitudesConDocumentosTecnicosFirmados()
         {
             const string sql = @"WITH informes_vigentes AS (

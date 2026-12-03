@@ -164,7 +164,7 @@
                     <div class="firma-aocr__box-head">
                         <div>
                             <p class="firma-aocr__eyebrow">Documento oficial independiente</p>
-                            <h2>@doc.Titulo</h2>
+                            <h2>@(doc.PuedeFirmar && doc.TipoDocumento == "CONDICIONES_LIMITACIONES" ? "Aprobación final - Firma CL" : doc.Titulo)</h2>
                             <p>@doc.Descripcion</p>
                         </div>
                         <span class="firma-aocr__badge @(doc.Firmado ? "is-success" : doc.PdfExiste ? "is-warning" : "")">

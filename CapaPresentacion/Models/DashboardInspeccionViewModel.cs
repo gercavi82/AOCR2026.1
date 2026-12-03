@@ -80,6 +80,7 @@ namespace CapaPresentacion.Models
         public string EstadoGeneral { get; set; }
         public string EstadoDocumental { get; set; }
         public string EstadoInspeccion { get; set; }
+        public bool TieneHallazgosFirmados { get; set; }
         public string Inspector { get; set; }
         public string EtapaActual { get; set; }
         public string EtapaMostrar { get; set; }

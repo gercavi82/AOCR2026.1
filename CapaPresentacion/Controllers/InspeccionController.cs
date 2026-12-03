@@ -719,7 +719,7 @@ namespace CapaPresentacion.Controllers
                 var contextoBandeja = AocrUserContextService.ToBandejaRoleContext(
                     AocrUserContextService.FromHttpContext(HttpContext));
                 var inspeccionesAsignadas = new InspectorBandejaService()
-                    .ObtenerInspeccionesAsignadas(contextoBandeja)
+                    .ObtenerInspeccionesAsignadas(contextoBandeja, incluirApoyoLv: esBandejaInspector)
                     .ToList();
 
                 if (esBandejaInspector)
@@ -866,7 +866,9 @@ namespace CapaPresentacion.Controllers
 
             _logger.LogInfo("[GestionInspeccion] InspeccionId=" + inspeccion.CodigoInspeccion + ", SolicitudId=" + inspeccion.CodigoSolicitud + ", EstadoActual=" + (inspeccion.Estado ?? "") + ", InspectorAsignado=" + (inspeccion.CodigoInspector.HasValue ? inspeccion.CodigoInspector.Value.ToString() : "null"));
 
-            if (!PuedeAccederInspeccion(inspeccion))
+            var esApoyoLv = EsInspectorApoyoLv(inspeccion);
+            ViewBag.EsInspectorApoyoLv = esApoyoLv;
+            if (!PuedeAccederInspeccion(inspeccion) && !esApoyoLv)
             {
                 _logger.LogWarning("[GestionInspeccion] PuedeGestionar=False, Motivo=Rol sin permisos para detalle. Usuario=" + ObtenerUsuarioActual() + ", Rol=" + ObtenerRolActual() + ", InspeccionId=" + codigoInspeccion);
                 return new HttpStatusCodeResult(403, "No autorizado para ver esta inspección.");
@@ -1003,7 +1005,7 @@ namespace CapaPresentacion.Controllers
                 ViewBag.InformeTecnico as InspeccionInformeTecnico);
 
             var informeDetalle = ViewBag.InformeTecnico as InspeccionInformeTecnico;
-            if ((EsRolInspector() || EsAdmin())
+            if (!esApoyoLv && (EsRolInspector() || EsAdmin())
                 && (informeDetalle == null || !informeDetalle.Finalizado || string.IsNullOrWhiteSpace(informeDetalle.RutaPdf)))
             {
                 try
@@ -1034,6 +1036,10 @@ namespace CapaPresentacion.Controllers
             solicitudDetalle = ViewBag.Solicitud as SolicitudAOCR;
             ViewBag.RevisionDocumentalInspectorConfirmada = InspectorTieneRevisionDocumentalConfirmada(inspeccion);
             ViewBag.MensajeBloqueoRevisionDocumentalInspector = _revisionDocumentalService.ObtenerMensajeInspeccionNoHabilitada(inspeccion, solicitudDetalle);
+            ViewBag.PuedeFirmarNcInspector = EsRolInspectorSeleccionado()
+                && !EsInspectorApoyoLv(inspeccion)
+                && InformeHabilitadoParaFirmaNc(informeDetalle)
+                && EstadoNcPermiteFirmaInspector(new NoConformidadDAO().ObtenerUltimaPorInforme(informeDetalle.CodigoInforme));
 
             try
             {
@@ -1062,7 +1068,7 @@ namespace CapaPresentacion.Controllers
                         return new HttpStatusCodeResult(400, "La estación seleccionada no pertenece a esta inspección.");
                     ViewBag.EstacionSeleccionadaId = estacionId;
                     var estacionSeleccionada = estacionesSolicitud.FirstOrDefault(e => e.Id == estacionId);
-                    ViewBag.PuedeOperarLvEstacion = _listaVerificacionService.EsRolAutorizadoOperacion(ObtenerRolActual())
+                    ViewBag.PuedeOperarLvEstacion = !esApoyoLv && _listaVerificacionService.EsRolAutorizadoOperacion(ObtenerRolActual())
                         && (!(estacionSeleccionada?.InspectorId > 0)
                             || ObtenerIdsInspectorActual().Contains(estacionSeleccionada.InspectorId.Value));
 
@@ -1081,6 +1087,9 @@ namespace CapaPresentacion.Controllers
                     ViewBag.EstadosLvsPorEstacion = estadosLvsPorEstacion;
 
                     var listaVerificacion = _listaVerificacionOperacionalEaeDAO.ObtenerUltimaPorInspeccion(codigoInspeccion, estacionId);
+                    ViewBag.PuedeEditarLvEstacionComoApoyo = esApoyoLv
+                        && EsEstacionDeLaDesignacionPrincipal(inspeccion, estacionSeleccionada)
+                        && listaVerificacion?.Finalizado != true;
                     if (listaVerificacion == null && UsaFlujoListaVerificacionOperacionalEae(solicitudLv))
                     {
                         var estacionActual = estacionesSolicitud?.FirstOrDefault(e => e.Id == (estacionId ?? 0));
@@ -1174,6 +1183,12 @@ namespace CapaPresentacion.Controllers
                 documentosSolicitante = new List<DocumentoInspeccion>();
             }
             var informe = ObtenerInformeEstacionActual(codigoInspeccion);
+            var estacionId = informe != null ? informe.EstacionId
+                : listaVerificacion?.EstacionId ?? ResolverEstacionInforme(codigoInspeccion);
+            var estacion = ObtenerEstacionInforme(inspeccion, estacionId);
+            var listaDeLaEstacion = listaVerificacion?.EstacionId == estacionId ? listaVerificacion : null;
+            var estacionVisible = FirstNonEmpty(estacion?.EstacionCodigo, listaDeLaEstacion?.EstacionCodigo,
+                estacion?.EstacionNombre, listaDeLaEstacion?.EstacionNombre, inspeccion.Lugar);
 
             if (informe == null && PuedeEditarInformeTecnicoModal(inspeccion))
             {
@@ -1181,8 +1196,8 @@ namespace CapaPresentacion.Controllers
                 informe = _informeDAO.GuardarBorrador(new InspeccionInformeTecnico
                 {
                     CodigoInspeccion = codigoInspeccion,
-                    EstacionId = ResolverEstacionInforme(codigoInspeccion),
-                    EstacionesInspeccionManual = listaVerificacion.EstacionNombre,
+                    EstacionId = estacionId,
+                    EstacionesInspeccionManual = estacionVisible,
                     Titulo = "INFORME TÉCNICO AOCR",
                     EstadoInforme = "BORRADOR_INFORME"
                 }, usuarioId);
@@ -1204,6 +1219,7 @@ namespace CapaPresentacion.Controllers
             }
 
             var vm = ConstruirInformeTecnicoModalViewModel(inspeccion, solicitud, informe, listaVerificacion, documentosSolicitante);
+            vm.Estacion = estacionVisible;
             _logger.LogInfo("[GestionInspeccion] ModalInformeTecnico cargado. InspeccionId=" + codigoInspeccion
                 + ", InformeId=" + (vm.CodigoInformeTecnico.HasValue ? vm.CodigoInformeTecnico.Value.ToString() : "0")
                 + ", EstadoInforme=" + (vm.EstadoInformeTecnico ?? string.Empty)
@@ -1719,9 +1735,9 @@ namespace CapaPresentacion.Controllers
             if (!PuedeAccederInspeccion(inspeccion))
                 return new HttpStatusCodeResult(403, "No autorizado para ver la inspección.");
 
-            var ncDao = new CapaDatos.DAOs.NoConformidadDAO();
-            var nc = ncDao.ObtenerUltimaPorInforme(id);
             var informe = ObtenerInformeEstacionActual(id);
+            if (informe == null) return HttpNotFound("Informe técnico no encontrado.");
+            var nc = new NoConformidadDAO().ObtenerUltimaPorInforme(informe.CodigoInforme);
 
             if (nc == null)
             {
@@ -2003,7 +2019,7 @@ namespace CapaPresentacion.Controllers
                 return HttpNotFound("Inspección no encontrada.");
             }
 
-            if (!PuedeAccederInspeccion(inspeccion) && !PuedeConsultarDocumentosTecnicosInstitucionales())
+            if (!PuedeAccederInspeccion(inspeccion) && !EsInspectorApoyoLv(inspeccion) && !PuedeConsultarDocumentosTecnicosInstitucionales())
             {
                 return new HttpStatusCodeResult(403, "No autorizado para ver la lista de verificación operacional.");
             }
@@ -2155,7 +2171,7 @@ namespace CapaPresentacion.Controllers
                 return HttpNotFound("Inspección no encontrada.");
             }
 
-            if (!PuedeAccederInspeccion(inspeccion))
+            if (!PuedeAccederInspeccion(inspeccion) && !EsInspectorApoyoLv(inspeccion))
             {
                 return new HttpStatusCodeResult(403, "No autorizado para generar la lista de verificación operacional oficial.");
             }
@@ -3044,7 +3060,7 @@ namespace CapaPresentacion.Controllers
                     return DevolverResultadoListaVerificacionOperacionalEae(404, "Inspección no encontrada.");
                 }
 
-                if (!PuedeAccederInspeccion(inspeccion))
+                if (!PuedeAccederInspeccion(inspeccion) && !EsInspectorApoyoLv(inspeccion))
                 {
                     return DevolverResultadoListaVerificacionOperacionalEae(403, "No autorizado para editar la lista de verificación operacional.");
                 }
@@ -3098,7 +3114,7 @@ namespace CapaPresentacion.Controllers
 
                 if (!string.IsNullOrWhiteSpace(estacionIdRaw) && !estacionId.HasValue)
                     return DevolverResultadoListaVerificacionOperacionalEae(400, "Estación inválida.");
-                var errorEstacion = ValidarEstacionLista(inspeccion, estacionId, true);
+                var errorEstacion = ValidarEstacionLista(inspeccion, estacionId, true, permitirApoyo: !finalizar);
                 if (errorEstacion != null) return errorEstacion;
 
                 var listaActual = _listaVerificacionOperacionalEaeDAO.ObtenerUltimaPorInspeccion(id, estacionId);
@@ -3673,7 +3689,7 @@ namespace CapaPresentacion.Controllers
                     pdfUrl = Url.Action("VerListaVerificacionOperacionalEae", "Inspeccion", new { id = codigoInspeccion, estacionId }),
                     downloadUrl = Url.Action("DescargarListaVerificacionOperacionalEae", "Inspeccion", new { id = codigoInspeccion, estacionId }),
                     redirectUrl = redirectInformeUrl,
-                    reportModalUrl = Url.Action("ModalInformeTecnico", "Inspeccion", new { codigoInspeccion })
+                    reportModalUrl = Url.Action("ModalInformeTecnico", "Inspeccion", new { codigoInspeccion, estacionId })
                 });
             }
 
@@ -3769,68 +3785,72 @@ namespace CapaPresentacion.Controllers
         }
 
         [HttpPost]
-        [AocrAuthorize(Modulo = "Inspeccion", Accion = "FirmarInformeInspector")]
+        [AocrAuthorize(Modulo = "Inspeccion", Accion = "FirmarNcInspector", CodigoInspeccionParameter = "id")]
         [Authorize(Roles = ROL_INSPECTOR + "," + ROL_ADMIN)]
         [ValidateAntiForgeryToken]
         public ActionResult FirmarNcInspector(int? id, string tipoRuta, string passwordCertificado)
         {
             var codigoInspeccion = id.GetValueOrDefault();
             if (codigoInspeccion <= 0) return new HttpStatusCodeResult(400, "ID inválido.");
-            
+
+            var destinoFirma = new { id = codigoInspeccion, estacionId = EstacionNavegacion(), autoOpenInformeTecnico = true, autoFocusInformeFirma = true };
             if (string.IsNullOrWhiteSpace(tipoRuta) || (tipoRuta != "CON_INSPECCION" && tipoRuta != "SIN_INSPECCION"))
             {
                 TempData["Error"] = "Debe seleccionar una ruta válida para la No Conformidad.";
-                return RedirectToAction("Detalle", new { id = codigoInspeccion, estacionId = EstacionNavegacion() });
+                return RedirectToAction("Detalle", destinoFirma);
             }
 
             var inspeccion = _inspeccionDAO.ObtenerPorId(codigoInspeccion);
             if (inspeccion == null) return HttpNotFound("Inspección no encontrada.");
+            if (!EsRolInspectorSeleccionado() || EsInspectorApoyoLv(inspeccion) || !PuedeAccederInspeccion(inspeccion))
+                return new HttpStatusCodeResult(403, "Solo el inspector responsable puede firmar la No Conformidad.");
 
             var informe = ObtenerInformeEstacionActual(codigoInspeccion);
-            if (informe == null || informe.Resultado != "INSATISFACTORIO")
+            if (!InformeHabilitadoParaFirmaNc(informe)
+                || _informeDAO.ObtenerUltimoPorInspeccion(codigoInspeccion, informe.EstacionId)?.CodigoInforme != informe.CodigoInforme)
             {
-                TempData["Error"] = "El informe no existe o su resultado no es insatisfactorio.";
+                TempData["Error"] = "Para firmar la No Conformidad, el informe vigente de la estación debe estar firmado y tener resultado insatisfactorio.";
                 return RedirectToAction("Detalle", new { id = codigoInspeccion, estacionId = EstacionNavegacion() });
             }
 
-            var ncDao = new CapaDatos.DAOs.NoConformidadDAO();
+            var ncDao = new NoConformidadDAO();
             var nc = ncDao.ObtenerUltimaPorInforme(informe.CodigoInforme);
-
-            if (nc == null)
+            if (!EstadoNcPermiteFirmaInspector(nc))
             {
-                // Crear NC si no existe
-                nc = new CapaModelo.NoConformidad
-                {
-                    CodigoInspeccion = codigoInspeccion,
-                    CodigoInforme = informe.CodigoInforme,
-                    CodigoSolicitud = inspeccion.CodigoSolicitud,
-                    TipoRuta = tipoRuta,
-                    Estado = "GENERADA",
-                    Version = 1,
-                    RequiereNuevaInspeccion = (tipoRuta == "CON_INSPECCION"),
-                    Resumen = "No Conformidad derivada del Informe Técnico.",
-                    Detalle = informe.NoConformidades ?? "Detalles no registrados en el informe.",
-                    UsuarioCreacion = ObtenerCodigoUsuario()
-                };
-                nc = ncDao.Insertar(nc);
-            }
-            else
-            {
-                nc.TipoRuta = tipoRuta;
-                nc.RequiereNuevaInspeccion = (tipoRuta == "CON_INSPECCION");
-                ncDao.Actualizar(nc);
+                TempData["Warning"] = "La No Conformidad ya fue firmada o dejó de estar pendiente de firma.";
+                return RedirectToAction("Detalle", destinoFirma);
             }
 
-            // Aquí se procede con la firma (se omite la integración dura con IText para esta demo o se asume el servicio existente)
+            var certificado = Request.Files["certificadoDigital"] ?? Request.Files["CertificadoInspector"];
+            if (certificado == null || certificado.ContentLength <= 0 || string.IsNullOrWhiteSpace(passwordCertificado))
+            {
+                TempData["Error"] = "Adjunte el certificado digital e ingrese su contraseña.";
+                return RedirectToAction("Detalle", destinoFirma);
+            }
+
+            var estadoAnterior = nc?.Estado;
+            var usuarioId = ObtenerCodigoUsuario();
+            nc = nc ?? new NoConformidad
+            {
+                CodigoInspeccion = codigoInspeccion,
+                CodigoInforme = informe.CodigoInforme,
+                CodigoSolicitud = inspeccion.CodigoSolicitud,
+                Version = 1,
+                Resumen = "No Conformidad derivada del Informe Técnico.",
+                Detalle = FirstNonEmpty(informe.NoConformidades, "Detalles no registrados en el informe."),
+                UsuarioCreacion = usuarioId,
+                FechaGeneracion = DateTime.Now
+            };
+            nc.NumeroNoConformidad = FirstNonEmpty(nc.NumeroNoConformidad, $"NC-{codigoInspeccion}-{informe.CodigoInforme}");
+            nc.TipoRuta = tipoRuta;
+            nc.RequiereNuevaInspeccion = (tipoRuta == "CON_INSPECCION");
+
             var solicitud = _solicitudDAO.ObtenerPorId(inspeccion.CodigoSolicitud);
             var bytesToSign = GenerarPdfNoConformidad(inspeccion, solicitud, nc, informe, false);
 
-            var certificado = Request.Files["certificadoDigital"] ?? Request.Files["CertificadoInspector"];
-            if (certificado == null || certificado.ContentLength <= 0)
-                return new HttpStatusCodeResult(400, "Debe adjuntar el certificado digital.");
             byte[] certificadoBytes;
             using (var ms = new MemoryStream()) { certificado.InputStream.CopyTo(ms); certificadoBytes = ms.ToArray(); }
-            var usuario = UsuarioDAO.ObtenerPorId(ObtenerCodigoUsuario());
+            var usuario = UsuarioDAO.ObtenerPorId(usuarioId);
             var resultadoFirma = _firmaDigitalService.FirmarPdf(
                 bytesToSign, certificadoBytes, passwordCertificado,
                 usuario != null ? usuario.NombreCompleto : ObtenerUsuarioActual(),
@@ -3839,21 +3859,26 @@ namespace CapaPresentacion.Controllers
             if (!resultadoFirma.Exitoso)
             {
                 TempData["Error"] = "Error al firmar la NC: " + resultadoFirma.Mensaje;
-                return RedirectToAction("Detalle", new { id = codigoInspeccion, estacionId = EstacionNavegacion() });
+                return RedirectToAction("Detalle", destinoFirma);
             }
 
-            // Guardar PDF (Simulado para no crear un nuevo DAO solo de Archivos)
-            var relativePath = $"/Files/Informes/NC_{codigoInspeccion}_v{nc.Version}.pdf";
+            var relativePath = $"/Files/Informes/NC_{codigoInspeccion}_{informe.CodigoInforme}_v{nc.Version}_{Guid.NewGuid():N}.pdf";
             var absolutePath = Server.MapPath("~" + relativePath);
+            Directory.CreateDirectory(Path.GetDirectoryName(absolutePath));
             System.IO.File.WriteAllBytes(absolutePath, resultadoFirma.PdfFirmado);
 
             nc.Estado = "FIRMADA_INSPECTOR";
             nc.RutaPdfFirmadoInspector = relativePath;
             nc.FechaFirmaInspector = DateTime.Now;
-            nc.UsuarioFirmaInspector = ObtenerCodigoUsuario();
-            ncDao.Actualizar(nc);
+            nc.FechaEnvioCoordinador = nc.FechaFirmaInspector;
+            nc.UsuarioFirmaInspector = usuarioId;
+            if (!ncDao.RegistrarFirmaInspector(nc, estadoAnterior))
+            {
+                System.IO.File.Delete(absolutePath);
+                TempData["Warning"] = "El estado de la No Conformidad cambió. Revise el documento antes de volver a firmar.";
+                return RedirectToAction("Detalle", destinoFirma);
+            }
 
-            // Transicionar estado de Inspeccion si es necesario, o notificar
             TempData["Success"] = "La No Conformidad ha sido firmada y enviada al Coordinador.";
             return RedirectToAction("Detalle", new { id = codigoInspeccion, estacionId = EstacionNavegacion() });
         }
@@ -4153,7 +4178,7 @@ namespace CapaPresentacion.Controllers
                 return RedirectToAction("Detalle", new { id, estacionId = EstacionNavegacion() });
             }
 
-            var relativePath = $"/Files/Informes/NC_{id}_v{nc.Version}_FINAL.pdf";
+            var relativePath = $"/Files/Informes/NC_{id}_{informe.CodigoInforme}_v{nc.Version}_FINAL.pdf";
             var absolutePath = Server.MapPath("~" + relativePath);
             System.IO.File.WriteAllBytes(absolutePath, resultadoFirma.PdfFirmado);
 
@@ -4534,7 +4559,7 @@ namespace CapaPresentacion.Controllers
 
             var solicitud = _solicitudDAO.ObtenerPorId(inspeccion.CodigoSolicitud);
 
-            if (!new[] { AocrEstadosProceso.PendienteRevisionInformeDirdac, AocrEstadosProceso.PendienteRevisionInformeDcav }.Contains(InformeTecnicoEstadosInstitucionales.NormalizarToken(informe.EstadoInforme)))
+            if (!AocrFlujoValidacionService.EsEstadoPendienteAprobacionDcav(informe.EstadoInforme))
             {
                 TempData["Warning"] = "El informe no se encuentra en bandeja de revisión de Dirección / Jefatura.";
                 return RedirectToAction("RevisionDireccion", new { codigoInforme = informe.CodigoInforme });
@@ -4569,9 +4594,23 @@ namespace CapaPresentacion.Controllers
                     informe.CodigoInforme, usuarioId, ObtenerRolActual(), usuarioActual, observacionAprobacion))
                 {
                     SidebarMenuBuilder.InvalidarContadores(Session);
-                    TempData["FirmaAocrMensaje"] = "Informe de la estación aprobado por DCAV. La firma de CL se habilita cuando estén aprobados todos los informes.";
-                    TempData["FirmaAocrMensajeOk"] = true;
-                    return RedirectToAction("Index", "FirmaAocr", new { solicitudId = inspeccion.CodigoSolicitud });
+                    var validacion = new AocrFlujoValidacionService();
+                    var siguiente = validacion.ObtenerSiguienteInformePendienteDcav(inspeccion.CodigoSolicitud, informe.CodigoInforme);
+                    if (siguiente != null)
+                    {
+                        TempData["Success"] = "Revisión de la estación registrada.";
+                        return RedirectToAction("RevisionDireccion", new { codigoInforme = siguiente.CodigoInforme, estacionId = siguiente.EstacionId });
+                    }
+
+                    if (validacion.PuedePrepararDocumentosFinales(inspeccion.CodigoSolicitud, out var motivo, requiereAprobacion: true))
+                    {
+                        TempData["FirmaAocrMensaje"] = "Se completó la revisión de todas las estaciones.";
+                        TempData["FirmaAocrMensajeOk"] = true;
+                        return RedirectToAction("Index", "FirmaAocr", new { solicitudId = inspeccion.CodigoSolicitud });
+                    }
+
+                    TempData["Warning"] = motivo;
+                    return RedirectToAction("Detalle", "Dircav", new { id = inspeccion.CodigoSolicitud });
                 }
             }
             catch (InvalidOperationException ex)
@@ -4857,8 +4896,9 @@ namespace CapaPresentacion.Controllers
             if (h == null || h.CodigoInspeccion <= 0)
                 return RedirectToAction("Index");
 
+            var detalle = new { id = h.CodigoInspeccion, estacionId = EstacionNavegacion() };
             if (!ModelState.IsValid)
-                return RedirectToAction("Detalle", new { id = h.CodigoInspeccion });
+                return RedirectToAction("Detalle", detalle);
 
             var inspeccion = _inspeccionDAO.ObtenerPorId(h.CodigoInspeccion);
             if (inspeccion == null) return HttpNotFound("Inspección no encontrada.");
@@ -4869,7 +4909,7 @@ namespace CapaPresentacion.Controllers
             if (!InspectorTieneRevisionDocumentalConfirmada(inspeccion))
             {
                 TempData["Error"] = ObtenerMensajeBloqueoRevisionDocumentalInspector();
-                return RedirectToAction("Detalle", new { id = h.CodigoInspeccion });
+                return RedirectToAction("Detalle", detalle);
             }
 
             var codigoUsuario = ObtenerCodigoUsuario();
@@ -4883,7 +4923,7 @@ namespace CapaPresentacion.Controllers
                 ? "Hallazgo registrado correctamente."
                 : "Error al registrar hallazgo.";
 
-            return RedirectToAction("Detalle", new { id = h.CodigoInspeccion });
+            return RedirectToAction("Detalle", detalle);
         }
 
         // ============================================================
@@ -6209,11 +6249,17 @@ namespace CapaPresentacion.Controllers
         private string ObtenerCodigoEstacionInforme(Inspeccion inspeccion, InspeccionInformeTecnico informe)
         {
             if (inspeccion == null || informe?.EstacionId == null) return null;
-            var estacion = new SolicitudEstacionDAO().ListarPorSolicitud(inspeccion.CodigoSolicitud)
-                .FirstOrDefault(e => e.Id == informe.EstacionId);
+            var estacion = ObtenerEstacionInforme(inspeccion, informe.EstacionId);
             if (estacion == null || string.IsNullOrWhiteSpace(estacion.EstacionCodigo))
                 throw new InvalidOperationException("No se pudo identificar la estación del informe.");
             return estacion.EstacionCodigo;
+        }
+
+        private static SolicitudEstacionInspeccion ObtenerEstacionInforme(Inspeccion inspeccion, int? estacionId)
+        {
+            if (!estacionId.HasValue) return null;
+            return new SolicitudEstacionDAO().ListarPorSolicitud(inspeccion.CodigoSolicitud)
+                .FirstOrDefault(e => e.Id == estacionId);
         }
 
         private string RutaInformeGeneralCompatible(Inspeccion inspeccion)
@@ -6267,7 +6313,17 @@ namespace CapaPresentacion.Controllers
             return _informeDAO.ObtenerUltimoPorInspeccion(inspeccionId, ResolverEstacionInforme(inspeccionId));
         }
 
-        private ActionResult ValidarEstacionLista(Inspeccion inspeccion, int? estacionId, bool escritura)
+        private bool EsInspectorApoyoLv(Inspeccion inspeccion)
+        {
+            return EsRolInspectorSeleccionado() && AocrAuthorizationService.EsApoyoLv(inspeccion, ObtenerIdUsuarioActual());
+        }
+
+        private static bool EsEstacionDeLaDesignacionPrincipal(Inspeccion inspeccion, SolicitudEstacionInspeccion estacion)
+        {
+            return !(estacion?.InspectorId > 0) || estacion.InspectorId == inspeccion.CodigoInspector;
+        }
+
+        private ActionResult ValidarEstacionLista(Inspeccion inspeccion, int? estacionId, bool escritura, bool permitirApoyo = false)
         {
             if (!_listaVerificacionService.EsRolAutorizadoLectura(ObtenerRolActual()))
                 return DevolverResultadoListaVerificacionOperacionalEae(403, "No autorizado para consultar listas de verificación.");
@@ -6278,12 +6334,16 @@ namespace CapaPresentacion.Controllers
                 || (!estacionId.HasValue && estaciones.Any()))
                 return DevolverResultadoListaVerificacionOperacionalEae(400, "Seleccione una estación válida de esta inspección.");
 
-            if (escritura && (!_listaVerificacionService.EsRolAutorizadoOperacion(ObtenerRolActual())
-                || !PuedeAccederInspeccion(inspeccion)
-                || (estacion?.InspectorId > 0 && !ObtenerIdsInspectorActual().Contains(estacion.InspectorId.Value))))
-                return DevolverResultadoListaVerificacionOperacionalEae(403, "Solo el inspector asignado puede modificar o firmar la LV de esta estación.");
             if (escritura)
             {
+                var esApoyoLv = EsInspectorApoyoLv(inspeccion);
+                var puedeOperarEstacion = esApoyoLv
+                    ? permitirApoyo && EsEstacionDeLaDesignacionPrincipal(inspeccion, estacion)
+                    : PuedeAccederInspeccion(inspeccion)
+                        && (!(estacion?.InspectorId > 0) || ObtenerIdsInspectorActual().Contains(estacion.InspectorId.Value));
+                if (!_listaVerificacionService.EsRolAutorizadoOperacion(ObtenerRolActual()) || !puedeOperarEstacion)
+                    return DevolverResultadoListaVerificacionOperacionalEae(403, "Solo el responsable de la estación puede finalizar o firmar la LV. El inspector de apoyo puede guardar el borrador.");
+
                 var actual = _listaVerificacionOperacionalEaeDAO.ObtenerUltimaPorInspeccion(inspeccion.CodigoInspeccion, estacionId);
                 int codigoEnviado;
                 if (!int.TryParse(Request.Unvalidated.Form["lvCodigoLista"], out codigoEnviado)
@@ -7593,6 +7653,17 @@ namespace CapaPresentacion.Controllers
                 : null;
             var aocrYaGenerada = disponibilidadAocr != null && disponibilidadAocr.YaGenerado;
             var disponibilidadPdfFirmadoInspector = ObtenerDisponibilidadPdfFirmadoInspectorDireccion(informe);
+            var esDcav = EsRolDcavSeleccionado();
+            var condiciones = esDcav && codigoSolicitud > 0
+                ? new AocrDocumentoGeneradoDAO().ObtenerUltimoPorSolicitudTipo(codigoSolicitud, "CONDICIONES_LIMITACIONES")
+                : null;
+            var revisaEstacionesParaFirmaCl = DocumentosFinalesWorkflowDAO.CondicionesPendientesFirmaDePaquete(condiciones);
+            var validacion = new AocrFlujoValidacionService();
+            var siguienteInforme = revisaEstacionesParaFirmaCl && informe != null
+                ? validacion.ObtenerSiguienteInformePendienteDcav(codigoSolicitud, informe.CodigoInforme)
+                : null;
+            var puedeIrAFirmaCl = revisaEstacionesParaFirmaCl && siguienteInforme == null
+                && validacion.PuedePrepararDocumentosFinales(codigoSolicitud, out _, requiereAprobacion: true);
 
             RegistrarTrazaGeneracionAocr("RevisionDireccion", disponibilidadAocr);
 
@@ -7629,8 +7700,14 @@ namespace CapaPresentacion.Controllers
                     : string.Empty,
                 InformeFirmadoInspectorDisponible = disponibilidadPdfFirmadoInspector.Disponible,
                 MensajePdfFirmadoInspector = disponibilidadPdfFirmadoInspector.Mensaje,
-                PuedeAprobarDecisionFinal = EsRolDcavSeleccionado() && InformePuedeTomarDecisionInstitucionalFinal(informe) && disponibilidadPdfFirmadoInspector.Disponible,
-                PuedeDevolverConObservacion = EsRolDcavSeleccionado() && InformePuedeTomarDecisionInstitucionalFinal(informe),
+                PuedeAprobarDecisionFinal = esDcav && InformePuedeTomarDecisionInstitucionalFinal(informe) && disponibilidadPdfFirmadoInspector.Disponible,
+                PuedeDevolverConObservacion = esDcav && InformePuedeTomarDecisionInstitucionalFinal(informe),
+                RevisaEstacionesParaFirmaCl = revisaEstacionesParaFirmaCl,
+                Estacion = informe?.EstacionesInspeccionManual,
+                UrlSiguienteEstacion = siguienteInforme != null
+                    ? Url.Action("RevisionDireccion", new { codigoInforme = siguienteInforme.CodigoInforme, estacionId = siguienteInforme.EstacionId })
+                    : null,
+                UrlAprobacionFinalCl = puedeIrAFirmaCl ? Url.Action("Index", "FirmaAocr", new { solicitudId = codigoSolicitud }) : null,
                 PuedeReenviarNotificacionRt = false,
                 RequiereFirmaDireccion = false,
                 NotificadoRt = informe != null && informe.NotificadoRt,
@@ -7819,6 +7896,19 @@ namespace CapaPresentacion.Controllers
             return Url.Action("PendientesDireccion", "Inspeccion") ?? "/InformeTecnico/PendientesDireccion";
         }
 
+        private static bool InformeHabilitadoParaFirmaNc(InspeccionInformeTecnico informe)
+        {
+            return informe != null && informe.Finalizado && informe.FirmadoInspector
+                && InformeTecnicoTemplateHelper.IsResultadoInsatisfactorio(informe.Resultado)
+                && !InformeEstaDevueltoParaCorreccion(informe);
+        }
+
+        private static bool EstadoNcPermiteFirmaInspector(NoConformidad nc)
+        {
+            var estado = nc?.Estado?.Trim().ToUpperInvariant();
+            return nc == null || estado == "GENERADA" || estado == "DEVUELTA_INSPECTOR" || estado == "BORRADOR";
+        }
+
         private FirmaInspectorPanelVm ConstruirFirmaInspectorPanelViewModel(Inspeccion inspeccion, SolicitudAOCR solicitud, InspeccionInformeTecnico informe, ListaVerificacionOperacionalEae listaVerificacion)
         {
             if (inspeccion == null || informe == null || (!EsRolInspector() && !EsAdmin()))
@@ -7862,7 +7952,7 @@ namespace CapaPresentacion.Controllers
                 && !notificacionFormalDirdac
                 && !informeAprobadoDireccion;
 
-            var requiereNoConformidad = informe.Resultado == "INSATISFACTORIO" || (informe.NoConformidades != null && informe.NoConformidades.Trim().Length > 0);
+            var requiereNoConformidad = InformeTecnicoTemplateHelper.IsResultadoInsatisfactorio(informe.Resultado);
             CapaModelo.NoConformidad nc = null;
             bool puedeFirmarNoConformidad = false;
 
@@ -7870,7 +7960,8 @@ namespace CapaPresentacion.Controllers
             {
                 var ncDao = new CapaDatos.DAOs.NoConformidadDAO();
                 nc = ncDao.ObtenerUltimaPorInforme(informe.CodigoInforme);
-                puedeFirmarNoConformidad = (nc == null || nc.Estado == "GENERADA" || nc.Estado == "DEVUELTA_INSPECTOR" || nc.Estado == "BORRADOR");
+                puedeFirmarNoConformidad = EsRolInspectorSeleccionado() && !EsInspectorApoyoLv(inspeccion)
+                    && InformeHabilitadoParaFirmaNc(informe) && EstadoNcPermiteFirmaInspector(nc);
             }
 
             return new FirmaInspectorPanelVm
@@ -7889,6 +7980,10 @@ namespace CapaPresentacion.Controllers
                 EstadoInformeTecnico = estadoInformeTecnico,
                 RequiereNoConformidad = requiereNoConformidad,
                 NoConformidad = nc,
+                PuedeRegistrarAvisoHallazgosRt = EsRolInspectorSeleccionado() && informe.FirmadoInspector
+                    && !informe.NotificadoRt && !InformeEstaDevueltoParaCorreccion(informe)
+                    && InformeTecnicoTemplateHelper.IsResultadoInsatisfactorio(informe.Resultado)
+                    && (nc == null || !string.Equals(nc.Estado, "CERRADA", StringComparison.OrdinalIgnoreCase)),
                 PuedeFirmarNoConformidad = puedeFirmarNoConformidad
             };
         }
@@ -8336,6 +8431,15 @@ namespace CapaPresentacion.Controllers
             {
                 if (string.Equals(rolFirma, "INSPECTOR", StringComparison.OrdinalIgnoreCase) && solicitudFinal != null)
                 {
+                    if (InformeTecnicoTemplateHelper.IsResultadoInsatisfactorio(informeFinal.Resultado))
+                    {
+                        var aviso = RegistrarAvisoHallazgosRt(inspeccion, informeFinal, usuarioId);
+                        TempData[aviso.Exitoso ? "Success" : "Warning"] = aviso.Exitoso
+                            ? "Informe firmado. Los hallazgos están disponibles en el expediente y el aviso al RT quedó en cola."
+                            : "Informe firmado. Los hallazgos están disponibles en el expediente. " + aviso.Mensaje;
+                        return RedirectToAction("Detalle", new { id, estacionId = EstacionNavegacion() });
+                    }
+
                     try
                     {
                         new DocumentosFinalesWorkflowDAO().RegistrarAvance(inspeccion.CodigoSolicitud,id,usuarioId,
@@ -8508,6 +8612,53 @@ namespace CapaPresentacion.Controllers
             var resultado = EnviarInformeADirdacInterno(inspeccion, solicitud, informe, ObtenerCodigoUsuario());
             TempData[resultado.Exitoso ? "Success" : "Warning"] = resultado.Mensaje;
             return RedirectToAction("Detalle", new { id, estacionId = EstacionNavegacion() });
+        }
+
+        [HttpPost]
+        [AocrAuthorize(Modulo = "Inspeccion", Accion = "RegistrarAvisoHallazgosInforme", CodigoInspeccionParameter = "id")]
+        [Authorize(Roles = ROL_INSPECTOR)]
+        [ValidateAntiForgeryToken]
+        public ActionResult RegistrarAvisoHallazgosInforme(int id)
+        {
+            var inspeccion = _inspeccionDAO.ObtenerPorId(id);
+            var usuarioId = ObtenerCodigoUsuario();
+            if (usuarioId <= 0 || !EsRolInspectorSeleccionado() || inspeccion == null || !PuedeAccederInspeccion(inspeccion))
+                return new HttpStatusCodeResult(403, "Solo el inspector asignado puede registrar el aviso de hallazgos.");
+
+            // También valida la asignación del inspector a la estación en el POST.
+            var estacionId = ResolverEstacionInforme(id);
+            var informe = ObtenerInformeEstacionActual(id);
+            var aviso = RegistrarAvisoHallazgosRt(inspeccion, informe, usuarioId);
+            TempData[aviso.Exitoso ? "Success" : "Warning"] = aviso.Mensaje;
+            return RedirectToAction("Detalle", new { id, estacionId });
+        }
+
+        private ResultadoOperacion RegistrarAvisoHallazgosRt(Inspeccion inspeccion, InspeccionInformeTecnico informe, int usuarioId)
+        {
+            if (informe == null || !informe.FirmadoInspector || !InformeTecnicoTemplateHelper.IsResultadoInsatisfactorio(informe.Resultado))
+                return ResultadoOperacion.Error("El aviso requiere un informe insatisfactorio firmado por el inspector.");
+
+            try
+            {
+                var hallazgo = _informeDAO.ListarHallazgosFirmados(new[] { inspeccion.CodigoSolicitud })
+                    .FirstOrDefault(h => h.CodigoInforme == informe.CodigoInforme);
+                if (hallazgo == null)
+                    return ResultadoOperacion.Error("El informe ya no tiene hallazgos vigentes para notificar.");
+
+                var estacion = string.IsNullOrWhiteSpace(hallazgo.Estacion) ? string.Empty : " de la estación " + hallazgo.Estacion;
+                var baseUrl = Request?.Url == null ? null : Request.Url.GetLeftPart(UriPartial.Authority) + Url.Content("~/").TrimEnd('/');
+                new DocumentosFinalesWorkflowDAO().RegistrarAvance(inspeccion.CodigoSolicitud, inspeccion.CodigoInspeccion, usuarioId,
+                    "HALLAZGOS_INFORME_FIRMADO_RT", informe.CodigoInforme.ToString(),
+                    "El inspector firmó el informe técnico" + estacion + " con resultado insatisfactorio. Consulte los hallazgos en el expediente AOCR.",
+                    "AOCR - Hallazgos de inspección", baseUrl);
+
+                return ResultadoOperacion.Ok(null, "El aviso de hallazgos al RT quedó registrado.");
+            }
+            catch (Exception ex)
+            {
+                _logger.LogWarning("[HALLAZGOS_RT] InformeId=" + informe.CodigoInforme + "; " + ex.Message);
+                return ResultadoOperacion.Error("No se pudo registrar el aviso al RT. Puede reintentar desde el informe firmado.");
+            }
         }
 
         private bool InformeEstaEnviadoADirdac(InspeccionInformeTecnico informe)

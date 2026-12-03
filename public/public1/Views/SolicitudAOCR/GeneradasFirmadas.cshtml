@@ -146,6 +146,53 @@
 
     .aocr-tray-actions .btn {
         border-radius: 999px;
+        font-weight: 600;
+    }
+
+    .aocr-tray-actions .btn-outline-primary {
+        --aocr-tray-action-color: var(--aocr-blue-700);
+    }
+
+    .aocr-tray-actions .btn-outline-info {
+        --aocr-tray-action-color: var(--aocr-teal-600);
+    }
+
+    .aocr-tray-actions .btn-outline-secondary {
+        --aocr-tray-action-color: #475569;
+    }
+
+    .aocr-tray-actions :is(.btn-outline-primary, .btn-outline-info, .btn-outline-secondary) {
+        --bs-btn-color: var(--aocr-tray-action-color);
+        --bs-btn-border-color: var(--aocr-tray-action-color);
+        --bs-btn-hover-color: #fff;
+        --bs-btn-hover-bg: var(--aocr-tray-action-color);
+        --bs-btn-hover-border-color: var(--aocr-tray-action-color);
+        --bs-btn-active-color: #fff;
+        --bs-btn-active-bg: var(--aocr-tray-action-color);
+        --bs-btn-active-border-color: var(--aocr-tray-action-color);
+    }
+
+    .aocr-tray-actions .btn-success {
+        --bs-btn-bg: #145334;
+        --bs-btn-border-color: #145334;
+        --bs-btn-hover-bg: #103e28;
+        --bs-btn-hover-border-color: #103e28;
+        --bs-btn-active-bg: #103e28;
+        --bs-btn-active-border-color: #103e28;
+    }
+
+    .aocr-tray-shell .aocr-badge-aprobado {
+        color: #145334;
+    }
+
+    .aocr-tray-shell .aocr-badge-pendiente {
+        color: #664600;
+    }
+
+    .aocr-tray-shell .aocr-tray-badge-neutral {
+        color: #334155;
+        background-color: #e8edf2;
+        border-color: #cbd5e1;
     }
 
     .aocr-tray-mobile {
@@ -159,6 +206,12 @@
         border-radius: 16px;
         padding: 1rem;
         background: #fbfdfe;
+    }
+
+    .aocr-tray-mobile-card .aocr-badge {
+        max-width: 100%;
+        white-space: normal;
+        overflow-wrap: anywhere;
     }
 
     .aocr-tray-mobile-card__top {
@@ -453,15 +506,15 @@
                         <div class="aocr-tray-mobile-card__grid">
                             <div>
                                 <small class="text-muted d-block">AOCR</small>
-                                <span>@item.EstadoAocr</span>
+                                <span class="@item.BadgeEstadoAocrCss">@item.EstadoAocr</span>
                             </div>
                             <div>
                                 <small class="text-muted d-block">Condiciones</small>
-                                <span>@item.EstadoCondiciones</span>
+                                <span class="@item.BadgeEstadoCondicionesCss">@item.EstadoCondiciones</span>
                             </div>
                             <div>
                                 <small class="text-muted d-block">Firma</small>
-                                <span>@item.EstadoFirma</span>
+                                <span class="@item.BadgeEstadoFirmaCss">@item.EstadoFirma</span>
                             </div>
                             <div>
                                 <small class="text-muted d-block">Inspector</small>

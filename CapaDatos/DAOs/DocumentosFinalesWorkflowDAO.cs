@@ -36,14 +36,15 @@ namespace CapaDatos.DAOs
             { cn.Open(); EnsureSchema(cn, null); cmd.Parameters.AddWithValue("@s", solicitudId); var t = new System.Data.DataTable(); using(var r=cmd.ExecuteReader()) t.Load(r); return t; }
         }
 
-        public void RegistrarAvance(int solicitudId, int inspeccionId, int usuarioId, string evento, string referencia, string mensaje)
+        public void RegistrarAvance(int solicitudId, int inspeccionId, int usuarioId, string evento, string referencia, string mensaje,
+            string asunto = null, string baseUrl = null)
         {
             using (var cn = new NpgsqlConnection(_cs))
             { cn.Open(); using(var tx=cn.BeginTransaction()) {
                 EnsureSchema(cn, tx);
                 var key=evento+":"+solicitudId+":"+referencia;
                 RegistrarEvento(cn,tx,key,evento,solicitudId,inspeccionId,usuarioId,string.Empty,string.Empty,string.Empty,mensaje);
-                NotificarAvanceRt(cn,tx,solicitudId,key,mensaje);
+                NotificarAvanceRt(cn,tx,solicitudId,key,mensaje,asunto,baseUrl);
                 tx.Commit();
             } }
         }
@@ -83,7 +84,8 @@ WHERE r.codigo_informe=actual.codigo_informe AND r.firmado_inspector=TRUE AND UP
                 NotificarAvanceRt(cn,tx,solicitudId,key,mensaje);
                 var destinos=devolver?ResolverDestinatarios(cn,tx,AocrRolesInstitucionales.InspectorSqlTokens).Where(d=>d.UsuarioId==exp.InspectorId).ToList():ResolverDestinatarios(cn,tx,AocrRolesInstitucionales.DircavSqlTokens);
                 if(destinos.Count==0) throw new InvalidOperationException("No hay destinatarios activos para la remisión.");
-                foreach(var d in destinos) EncolarAviso(cn,tx,d,solicitudId,key,mensaje,"/FirmaAocr/Index?solicitudId="+solicitudId,baseUrl);
+                var mensajeAviso = devolver ? mensaje : mensaje + " Compañía aérea: " + exp.Compania + ".";
+                foreach(var d in destinos) EncolarAviso(cn,tx,d,solicitudId,key,mensajeAviso,"/FirmaAocr/Index?solicitudId="+solicitudId,baseUrl);
                 tx.Commit(); return new DocumentosFinalesResultado{Exitoso=true,EstadoExpediente=nuevo,Mensaje=mensaje};
             } }
         }
@@ -101,7 +103,7 @@ WHERE r.codigo_informe=actual.codigo_informe AND r.firmado_inspector=TRUE AND UP
                 {
                     LockSolicitud(cn, tx, solicitudId);
                     var condiciones = CargarDocumentoParaUpdate(cn, tx, solicitudId, TipoCondiciones);
-                    if (condiciones == null || !condiciones.Bloqueado || condiciones.Estado != AocrEstadosProceso.PendienteFirmaCondicionesDcav)
+                    if (!CondicionesPendientesFirmaDePaquete(condiciones))
                         return false;
 
                     const string sql = @"
@@ -142,7 +144,13 @@ WHERE i.codigo_informe=@informe AND i.codigo_inspeccion=@inspeccion
             }
         }
 
-        private static void ValidarInformesPorEstacion(NpgsqlConnection cn, NpgsqlTransaction tx, int solicitudId)
+        public static bool CondicionesPendientesFirmaDePaquete(AocrDocumentoGenerado condiciones)
+        {
+            return condiciones != null && condiciones.Bloqueado
+                && string.Equals(condiciones.Estado, AocrEstadosProceso.PendienteFirmaCondicionesDcav, StringComparison.OrdinalIgnoreCase);
+        }
+
+        private static void ValidarInformesPorEstacion(NpgsqlConnection cn, NpgsqlTransaction tx, int solicitudId, bool requiereAprobacion = false)
         {
             // Locks follow the request lock; no report may change during the package transition.
             using(var cmd=new NpgsqlCommand("SELECT codigo_informe FROM public.aocr_tbinforme_inspeccion WHERE codigo_inspeccion IN (SELECT codigo_inspeccion FROM public.aocr_tbinspeccion WHERE codigo_solicitud=@s) FOR UPDATE",cn,tx))
@@ -151,23 +159,35 @@ WHERE i.codigo_informe=@informe AND i.codigo_inspeccion=@inspeccion
 LEFT JOIN public.aocr_tbsolicitud_estacion e ON e.solicitud_id=i.codigo_solicitud AND e.activo=TRUE AND (e.inspeccion_id IS NULL OR e.inspeccion_id=i.codigo_inspeccion)
 LEFT JOIN LATERAL(SELECT x.* FROM public.aocr_tbinforme_inspeccion x WHERE x.codigo_inspeccion=i.codigo_inspeccion AND x.estacion_id IS NOT DISTINCT FROM e.id ORDER BY x.version DESC,x.codigo_informe DESC LIMIT 1) r ON TRUE
 WHERE i.codigo_solicitud=@s AND (r.codigo_informe IS NULL OR NOT COALESCE(r.finalizado,FALSE) OR NOT COALESCE(r.firmado_inspector,FALSE)
-OR UPPER(COALESCE(r.resultado,''))<>'SATISFACTORIO' OR COALESCE(r.ruta_documento_firmado,'')='' OR UPPER(COALESCE(r.estado_informe,'')) LIKE '%DEVUELT%');";
-            using(var cmd=new NpgsqlCommand(sql,cn,tx)){cmd.Parameters.AddWithValue("@s",solicitudId);if(Convert.ToInt32(cmd.ExecuteScalar())>0)throw new InvalidOperationException("Todas las estaciones deben tener su informe satisfactorio finalizado y firmado.");}
+OR UPPER(COALESCE(r.resultado,''))<>'SATISFACTORIO' OR COALESCE(r.ruta_documento_firmado,'')='' OR UPPER(COALESCE(r.estado_informe,'')) LIKE '%DEVUELT%'
+OR (@requiere_aprobacion AND UPPER(COALESCE(r.estado_informe,'')) NOT IN (
+    'APROBADO_DIRECCION','APROBADO_DIRDAC','INFORME_APROBADO_DIRECCION','INFORME_TECNICO_APROBADO',
+    'INFORME_TECNICO_APROBADO_DIRECCION','INFORME_TECNICO_APROBADO_DIRDAC','INFORME_TECNICO_APROBADO_DCAV')));";
+            using (var cmd = new NpgsqlCommand(sql, cn, tx))
+            {
+                cmd.Parameters.AddWithValue("@s", solicitudId);
+                cmd.Parameters.AddWithValue("@requiere_aprobacion", requiereAprobacion);
+                if (Convert.ToInt32(cmd.ExecuteScalar()) > 0)
+                    throw new InvalidOperationException(requiereAprobacion
+                        ? "DCAV debe aprobar los informes técnicos de todas las estaciones antes de firmar CL."
+                        : "Todas las estaciones deben tener su informe satisfactorio finalizado y firmado.");
+            }
         }
 
-        private static void EncolarAviso(NpgsqlConnection cn,NpgsqlTransaction tx,Destinatario d,int solicitudId,string key,string mensaje,string url,string baseUrl)
+        private static void EncolarAviso(NpgsqlConnection cn,NpgsqlTransaction tx,Destinatario d,int solicitudId,string key,string mensaje,string url,string baseUrl,string asunto = null)
         {
             bool duplicado;
             var enlace=string.IsNullOrWhiteSpace(baseUrl)?"<p>Puede consultar el avance ingresando al sistema AOCR.</p>":"<p><a href=\""+Html(CombinarUrl(baseUrl,url))+"\">Consultar expediente</a></p>";
-            new EmailQueueService().EncolarConAdjuntosEnTransaccion(cn,tx,new EmailQueueItem {Para=d.Email,ParaNombre=d.Nombre,Asunto="Sistema AOCR - avance del trámite",Cuerpo="<p>"+Html(mensaje)+"</p>"+enlace,Estado=EstadoEmail.Pendiente,SolicitudId=solicitudId,EventKey=key+":"+d.UsuarioId,TipoNotificacion="AVANCE_AOCR",CorrelationId="AVANCE-"+solicitudId,EsHtml=true,MaxIntentos=5},null,out duplicado);
-            InsertarNotificacionInterna(cn,tx,d.UsuarioId,"AVANCE_AOCR","Avance del trámite AOCR",mensaje,url,key+":"+d.UsuarioId+":INTERNA",solicitudId);
+            new EmailQueueService().EncolarConAdjuntosEnTransaccion(cn,tx,new EmailQueueItem {Para=d.Email,ParaNombre=d.Nombre,Asunto=asunto ?? "Sistema AOCR - avance del trámite",Cuerpo="<p>"+Html(mensaje)+"</p>"+enlace,Estado=EstadoEmail.Pendiente,SolicitudId=solicitudId,EventKey=key+":"+d.UsuarioId,TipoNotificacion="AVANCE_AOCR",CorrelationId="AVANCE-"+solicitudId,EsHtml=true,MaxIntentos=5},null,out duplicado);
+            InsertarNotificacionInterna(cn,tx,d.UsuarioId,"AVANCE_AOCR",asunto ?? "Avance del trámite AOCR",mensaje,url,key+":"+d.UsuarioId+":INTERNA",solicitudId);
         }
 
-        internal static void NotificarAvanceRt(NpgsqlConnection cn,NpgsqlTransaction tx,int solicitudId,string key,string mensaje)
+        internal static void NotificarAvanceRt(NpgsqlConnection cn,NpgsqlTransaction tx,int solicitudId,string key,string mensaje,
+            string asunto = null, string baseUrl = null)
         {
             var rt=ResolverRt(cn,tx,solicitudId);
             if(rt==null) throw new InvalidOperationException("El RT del trámite no tiene correo válido; actualice sus datos antes de continuar.");
-            EncolarAviso(cn,tx,rt,solicitudId,key,mensaje,"/SolicitudAOCR/Detalle/"+solicitudId,string.Empty);
+            EncolarAviso(cn,tx,rt,solicitudId,key,mensaje,"/SolicitudAOCR/Detalle/"+solicitudId,baseUrl,asunto);
         }
 
         public DocumentosFinalesWorkflowDAO()
@@ -300,6 +320,9 @@ ORDER BY version_documento DESC,codigo_documento DESC LIMIT 1;";
                             throw new InvalidOperationException("El documento no se encuentra en el estado pendiente de firma autorizado.");
                         if (doc.CodigoInspeccion.GetValueOrDefault() != request.InspeccionId)
                             throw new InvalidOperationException("La firma no corresponde a la inspeccion vigente.");
+
+                        if (tipo == TipoCondiciones)
+                            ValidarInformesPorEstacion(cn, tx, request.SolicitudId, requiereAprobacion: true);
 
                         InsertarFirma(cn, tx, request);
                         NotificarAvanceRt(cn,tx,request.SolicitudId,"FIRMA_DOCUMENTO:"+doc.CodigoDocumento+":"+request.HashPdfFirmado,
@@ -619,7 +642,7 @@ ON CONFLICT DO NOTHING;";
         private static ExpedienteRow CargarExpediente(NpgsqlConnection cn, NpgsqlTransaction tx, int solicitudId, int inspeccionId)
         {
             const string sql = @"SELECT s.codigo_solicitud,COALESCE(NULLIF(s.numero_solicitud,''),s.codigo_solicitud::text) numero_solicitud,
-COALESCE(NULLIF(s.razon_social,''),NULLIF(s.nombre_operador,''),'No registrada') compania,
+COALESCE(NULLIF(BTRIM(s.razon_social),''),NULLIF(BTRIM(s.nombre_operador),''),'No registrada') compania,
 s.codigo_usuario,s.tipo_solicitud,i.codigo_inspeccion,COALESCE(NULLIF(i.numero_inspeccion,''),i.codigo_inspeccion::text) numero_inspeccion,
 i.codigo_inspector,inf.finalizado,inf.firmado_inspector,inf.estado_informe,inf.ruta_documento_firmado,inf.hash_documento,
 COALESCE((SELECT pe.estado_actual FROM public.aocr_proceso_estado pe WHERE pe.solicitud_id=s.codigo_solicitud AND pe.activo=TRUE ORDER BY pe.id DESC LIMIT 1),'') estado_proceso

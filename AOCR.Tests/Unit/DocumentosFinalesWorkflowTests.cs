@@ -229,6 +229,48 @@ namespace AOCR.Tests.Unit
             Assert.IsFalse(service.Firmar(R("CONDICIONES_LIMITACIONES", "DIRDAC")).Exitoso);
         }
 
+        [TestMethod]
+        public void Dircav_RemisionSoloSeOfreceConClVigentesFirmadasYAocrPorRemitir()
+        {
+            var condiciones = new AocrDocumentoGenerado
+            {
+                Vigente = true, Estado = AocrEstadosProceso.CondicionesFirmadasDcav,
+                RutaPdfFirmado = "/prueba/cl.pdf", RolFirma = "DIRCAV", HashPdfFirmado = "hash-cl"
+            };
+            var aocr = new AocrDocumentoGenerado
+            {
+                Vigente = true, CodigoDocumento = 42, VersionDocumento = 1,
+                Estado = AocrEstadosProceso.AocrListoParaFirma, RutaDocumento = "/prueba/aocr.pdf", HashPdf = "hash-aocr"
+            };
+            var contexto = new BandejaAocrDirdacItemViewModel
+            {
+                DocumentoId = 42, VersionDocumento = 1, Estado = AocrEstadosProceso.ClFirmadaDircav
+            };
+
+            Assert.IsTrue(AocrFirmaPendientePolicy.EsClFirmadaVigente(condiciones));
+            Assert.IsTrue(AocrFirmaPendientePolicy.PuedeRemitirAocrDircav(contexto, aocr, condiciones));
+
+            aocr.Estado = AocrEstadosProceso.AocrPendienteDirdac;
+            contexto.Estado = AocrEstadosProceso.AocrPendienteDirdac;
+            Assert.IsTrue(AocrFirmaPendientePolicy.EsAocrRemitido(aocr));
+            Assert.IsFalse(AocrFirmaPendientePolicy.PuedeRemitirAocrDircav(contexto, aocr, condiciones));
+        }
+
+        [TestMethod]
+        public void Dircav_ClReemplazadasNoCuentanComoFirmaVigente()
+        {
+            var condiciones = new AocrDocumentoGenerado
+            {
+                Estado = AocrEstadosProceso.CondicionesFirmadasDcav,
+                RutaPdfFirmado = "/prueba/cl-anterior.pdf", Vigente = false
+            };
+            Assert.IsFalse(AocrFirmaPendientePolicy.EsClFirmadaVigente(condiciones));
+
+            condiciones.Vigente = true;
+            condiciones.Estado = AocrEstadosProceso.PendienteFirmaCondicionesDcav;
+            Assert.IsFalse(AocrFirmaPendientePolicy.EsClFirmadaVigente(condiciones));
+        }
+
         [TestMethod] public void Dcav_FirmaSoloCondiciones()
         {
             var service = new DocumentoFirmaService();

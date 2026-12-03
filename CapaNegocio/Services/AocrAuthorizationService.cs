@@ -152,6 +152,8 @@ namespace CapaNegocio.Services
             { "Inspeccion/GuardarInformeTecnico", new[] { "InspectorTecnico", "Administrador" } },
             { "Inspeccion/FinalizarInformeTecnico", new[] { "InspectorTecnico", "Administrador" } },
             { "Inspeccion/FirmarInformeInspector", new[] { "InspectorTecnico" } },
+            { "Inspeccion/FirmarNcInspector", new[] { "InspectorTecnico" } },
+            { "Inspeccion/RegistrarAvisoHallazgosInforme", new[] { "InspectorTecnico" } },
             { "Inspeccion/GuardarListaVerificacionOperacionalEae", new[] { "InspectorTecnico", "Administrador" } },
             { "Inspeccion/FinalizarListaVerificacionOperacionalEae", new[] { "InspectorTecnico", "Administrador" } },
             { "Inspeccion/FirmarListaVerificacionOperacionalEae", new[] { "InspectorTecnico" } },
@@ -398,6 +400,33 @@ namespace CapaNegocio.Services
             return PuedeInspectorAbrirInspeccion(codigoInspeccion, codigoUsuario);
         }
 
+        public static bool EsApoyoLv(Inspeccion inspeccion, AocrDesignacionInspector oficio, string identidad)
+        {
+            return inspeccion != null && oficio != null && oficio.Vigente && oficio.Firmado
+                && oficio.FechaFirma.HasValue && !string.IsNullOrWhiteSpace(oficio.RutaDocumentoFirmado)
+                && !oficio.EstacionId.HasValue && oficio.SolicitudId == inspeccion.CodigoSolicitud
+                && (!oficio.InspeccionId.HasValue || oficio.InspeccionId == inspeccion.CodigoInspeccion)
+                && oficio.InspectorId == inspeccion.CodigoInspector
+                && !string.IsNullOrWhiteSpace(identidad)
+                && Comparer.Equals(oficio.InspectorApoyoCedula?.Trim(), identidad.Trim());
+        }
+
+        public static bool EsApoyoLv(Inspeccion inspeccion, int usuarioId)
+        {
+            if (inspeccion == null || usuarioId <= 0) return false;
+            var oficio = new AocrDesignacionDAO().ObtenerDesignacionVigente(inspeccion.CodigoSolicitud);
+            var usuario = oficio?.InspectorApoyoCedula == null ? null : UsuarioDAO.ObtenerPorId(usuarioId);
+            return EsApoyoLv(inspeccion, oficio, usuario?.CodigoUsuario);
+        }
+
+        private bool PuedeApoyoAbrirLv(int codigoInspeccion, int usuarioId)
+        {
+            if (codigoInspeccion <= 0) return false;
+            var inspeccion = _inspeccionDao.ObtenerPorId(codigoInspeccion);
+            return EsApoyoLv(inspeccion, usuarioId)
+                && _revisionDocumentalService.PuedeInspectorAbrirFaseOperativaLv(inspeccion);
+        }
+
         public bool PuedeInspectorGenerarInforme(int codigoInspeccion, int codigoUsuario)
         {
             return PuedeInspectorGenerarInforme(codigoInspeccion, codigoUsuario, null);
@@ -625,12 +654,18 @@ namespace CapaNegocio.Services
             {
                 var rolesInspeccion = NormalizarRoles(usuario);
                 var esAdministrador = rolesInspeccion.Contains("Administrador", Comparer);
+                var permiteApoyoLv = rolesInspeccion.Contains("InspectorTecnico", Comparer)
+                    && new[] { "Detalle", "LV", "GuardarListaVerificacionOperacionalEae", "VerLvEaeOficial", "DescargarLvEaeOficial",
+                        "VerListaVerificacionOperacionalEae", "DescargarListaVerificacionOperacionalEae" }.Contains(accion, Comparer);
+                var codigoInspeccionActual = codigoInspeccion.GetValueOrDefault();
+                var esApoyoLv = new Lazy<bool>(() => permiteApoyoLv && PuedeApoyoAbrirLv(codigoInspeccionActual, usuario.UserId));
 
                 if (codigoInspeccion.GetValueOrDefault() > 0
                     && !ValidarAccesoInspeccion(usuario, codigoInspeccion.GetValueOrDefault(), out motivo,
                         new[] { "VerInforme", "DescargarInforme", "VerListaVerificacionOperacionalEae",
                             "DescargarListaVerificacionOperacionalEae", "VerLvEaeOficial", "DescargarLvEaeOficial" }
-                            .Contains(accion, Comparer)))
+                            .Contains(accion, Comparer))
+                    && !esApoyoLv.Value)
                 {
                     return false;
                 }
@@ -647,7 +682,7 @@ namespace CapaNegocio.Services
 
                 var accionesAvance = new[] { "ConfirmarRevisionDocumentalInspector", "GuardarListaVerificacionOperacionalEae",
                     "FirmarListaVerificacionOperacionalEae", "GuardarInformeTecnico", "GenerarInformeTecnico",
-                    "FirmarInformeInspector", "AprobarDecisionFinalDireccion", "FirmarDireccion", "FirmarInformeDirdac" };
+                    "FirmarInformeInspector", "FirmarNcInspector", "AprobarDecisionFinalDireccion", "FirmarDireccion", "FirmarInformeDirdac" };
                 if (codigoInspeccion.GetValueOrDefault() > 0 && accionesAvance.Contains(accion, Comparer)
                     && _ordenDao.ListarCorreccionesFinancieras(solicitudId: ObtenerCodigoSolicitudInspeccion(codigoInspeccion.Value)).Count > 0)
                 {
@@ -685,7 +720,7 @@ namespace CapaNegocio.Services
                         return false;
                     }
 
-                    if (!PuedeInspectorAbrirLv(codigoInspeccion.GetValueOrDefault(), usuario.UserId))
+                    if (!PuedeInspectorAbrirLv(codigoInspeccion.GetValueOrDefault(), usuario.UserId) && !esApoyoLv.Value)
                     {
                         motivo = "Solo el Inspector asignado a esta inspección puede gestionar la Lista de Verificación.";
                         return false;
@@ -791,6 +826,7 @@ namespace CapaNegocio.Services
                         || Comparer.Equals(accion, "FirmarListaVerificacionOperacionalEae")
                         || Comparer.Equals(accion, "LV"))
                     && !PuedeInspectorAbrirLv(codigoInspeccion.GetValueOrDefault(), usuario.UserId)
+                    && !esApoyoLv.Value
                     && !rolesInspeccion.Contains("Coordinacion", Comparer)
                     && !rolesInspeccion.Contains("DIRCAV", Comparer)
                     && !rolesInspeccion.Contains("DIRDAC", Comparer)

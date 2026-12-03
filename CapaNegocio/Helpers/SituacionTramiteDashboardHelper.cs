@@ -1,6 +1,9 @@
 using System;
+using System.Collections.Generic;
+using System.Linq;
 using CapaDatos.Constants;
 using CapaDatos.Models;
+using CapaModelo;
 
 namespace CapaNegocio.Helpers
 {
@@ -16,7 +19,7 @@ namespace CapaNegocio.Helpers
     {
         public static SituacionTramiteDashboard Resolver(string estadoSolicitud, bool tieneInspector,
             bool inspeccionHabilitada, bool documentosDevueltos, string estadoRevision, string responsableDocumental,
-            string estadoProcesoActivo = null)
+            string estadoProcesoActivo = null, string situacionHallazgoRt = null)
         {
             var claveProceso = ClaveEstado(estadoProcesoActivo);
             var estadoSolicitudNormalizado = EstadoSolicitud.Normalizar(estadoSolicitud);
@@ -46,6 +49,10 @@ namespace CapaNegocio.Helpers
                     : clave.Contains("DCAV") || clave.Contains("DIRCAV") || clave == AocrEstadosProceso.DocumentosFinalesEnFirma ? "DCAV"
                     : clave.Contains("DIRDAC") || estado == EstadoSolicitud.AOCR_Validado ? "DIRDAC"
                     : estado == EstadoSolicitud.AOCR_EnRevision ? "DIRECCION" : "INSPECTOR";
+            }
+            else if (!solicitudCerrada && !string.IsNullOrWhiteSpace(situacionHallazgoRt))
+            {
+                return new SituacionTramiteDashboard { Etapa = 3, Responsable = "RT", Situacion = situacionHallazgoRt };
             }
             else if (documentosDevueltos || estado == EstadoSolicitud.Observada)
             {
@@ -92,6 +99,22 @@ namespace CapaNegocio.Helpers
                     : etapa == 4 ? "Inspecciones" : "Emisión / Renovación / Modificación AOCR",
                 Responsable = responsable
             };
+        }
+
+        public static string ResolverHallazgoParaRt(IEnumerable<HallazgoInspeccionFirmado> hallazgos)
+        {
+            var etapas = hallazgos.Where(h => !h.TieneNuevaInspeccion)
+                .Select(h => new { Estado = ClaveEstado(h.EstadoNoConformidad), Ruta = ClaveEstado(h.RutaNoConformidad) })
+                .ToList();
+            if (etapas.Any(h => h.Ruta == "SIN_INSPECCION" &&
+                (h.Estado == "FIRMADA_COORDINADOR" || h.Estado == "EN_SUBSANACION" || h.Estado == "SUBSANACION_DEVUELTA")))
+                return "Pendiente de subsanación documental por el RT";
+            if (etapas.Any(h => h.Ruta == "CON_INSPECCION" && h.Estado == "FIRMADA_COORDINADOR"))
+                return "Pendiente de solicitar nueva inspección";
+            if (etapas.Any(h => h.Estado == "" || h.Estado == "BORRADOR" || h.Estado == "GENERADA" ||
+                h.Estado == "FIRMADA_INSPECTOR" || h.Estado == "ENVIADA_COORDINADOR"))
+                return "Inspección insatisfactoria · hallazgos disponibles para el RT, pendiente de aprobación";
+            return null;
         }
 
         private static string DescribirPasoDocumental(string clave, string estadoRevision, string responsable)

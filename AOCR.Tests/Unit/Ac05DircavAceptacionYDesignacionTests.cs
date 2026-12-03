@@ -49,8 +49,11 @@ namespace AOCR.Tests.Unit
             StringAssert.Contains(controllerSource, "public ActionResult Bandeja(");
             StringAssert.Contains(controllerSource, "public ActionResult BandejaDocumentacion()");
             StringAssert.Contains(viewSource, "Bandeja de Gestión DIRCAV");
-            StringAssert.Contains(viewSource, "Doc. Pendiente Aceptación");
-            StringAssert.Contains(viewSource, "Designaciones Pendientes");
+            StringAssert.Contains(viewSource, "Aceptación de documentación y Designación de Inspector para inspección solicitada");
+            StringAssert.Contains(controllerSource, "ObtenerPendientesAceptacionYDesignacion()");
+            StringAssert.Contains(viewSource, "ViewBag.PendientesAceptacionYDesignacion");
+            StringAssert.Contains(viewSource, "ViewBag.ContadorAceptacionYDesignacion");
+            Assert.IsFalse(viewSource.Contains("tab = \"designaciones\""));
         }
 
         [TestMethod]
@@ -122,6 +125,19 @@ namespace AOCR.Tests.Unit
                 AocrEstadosProceso.PendienteDesignacionDircav
             );
             Assert.IsTrue(transicionHaciaDesignacion, "La aceptación documental debe habilitar el estado de designación.");
+        }
+
+        [DataTestMethod]
+        [DataRow(AocrEstadosProceso.PendienteDircav, false)]
+        [DataRow(AocrEstadosProceso.PendienteAceptacionDircav, false)]
+        [DataRow(AocrEstadosProceso.DevueltoCoordinador, false)]
+        [DataRow(AocrEstadosProceso.DocumentacionAceptadaDircav, true)]
+        [DataRow(AocrEstadosProceso.PendienteDesignacionDircav, true)]
+        [DataRow(AocrEstadosProceso.DesignacionPendienteFirmaDircav, true)]
+        [DataRow(AocrEstadosProceso.DesignacionFirmadaDircav, false)]
+        public void DesignacionDircav_SeHabilitaSoloDespuesDeAceptar(string estado, bool permitido)
+        {
+            Assert.AreEqual(permitido, AocrEstadosProceso.PermiteDesignacionDircav(estado));
         }
 
         [TestMethod]

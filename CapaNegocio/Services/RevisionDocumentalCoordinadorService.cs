@@ -219,7 +219,10 @@ namespace CapaNegocio.Services
                 return Error("Configure al menos un usuario activo DCAV/DIRCAV con correo antes de remitir.");
             var numeroVisible = string.IsNullOrWhiteSpace(solicitud.NumeroSolicitud) ? "#" + solicitudId : solicitud.NumeroSolicitud;
             var tituloDcav = "Documentos pendientes de aprobacion - " + numeroVisible;
+            var compania = new[] { solicitud.RazonSocial, solicitud.NombreOperador }
+                .FirstOrDefault(nombre => !string.IsNullOrWhiteSpace(nombre))?.Trim() ?? "No registrada";
             var mensajeDcav = "Coordinacion ha remitido el expediente " + numeroVisible
+                + ". Compañía aérea: " + compania
                 + ". Tiene documentos pendientes de aprobacion en la bandeja DCAV, seccion Documentacion. " + texto;
             var avisosDcav = destinatariosDcav.Select(u => new Notificacion
             {

@@ -19,7 +19,7 @@ namespace AOCR.Tests.Unit
             AssertRoleKeys(body, "financiero-", 3);
             AssertRoleKeys(body, "coordinador-", 6);
             AssertRoleKeys(body, "dirdac-", 3);
-            AssertRoleKeys(body, "dcav-", 5);
+            AssertRoleKeys(body, "dcav-", 4);
         }
 
         [TestMethod]
@@ -31,8 +31,11 @@ namespace AOCR.Tests.Unit
 
             StringAssert.Contains(dcav, "DocumentoCondiciones");
             Assert.IsFalse(dcav.Contains("DocumentoAocr"));
-            foreach (var tab in new[] { "documentacion", "designaciones", "informes", "remision" })
+            foreach (var tab in new[] { "documentacion", "informes", "condiciones", "remision" })
                 StringAssert.Contains(dcav, "tab = \"" + tab + "\"");
+            StringAssert.Contains(dcav, "Aceptación de documentación y Designación de Inspector para inspección solicitada");
+            StringAssert.Contains(dcav, "PendingBadge(context.Badges.DcavPendingAcceptanceAndDesignation)");
+            Assert.IsFalse(dcav.Contains("tab = \"designaciones\""));
             StringAssert.Contains(dirdac, "DocumentoAocr");
             Assert.IsFalse(dirdac.Contains("DocumentoCondiciones"));
         }

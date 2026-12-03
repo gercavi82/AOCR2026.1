@@ -1,4 +1,6 @@
 using System;
+using System.Collections.Generic;
+using System.Linq;
 using CapaDatos.Constants;
 using CapaDatos.DAOs;
 using CapaModelo;
@@ -57,34 +59,65 @@ namespace CapaNegocio.Services
             motivo = requiereAprobacion
                 ? "DCAV debe aprobar los informes técnicos satisfactorios y firmados antes de habilitar la firma de los documentos finales."
                 : "Debe finalizar y firmar los informes satisfactorios de todas las estaciones antes de preparar los documentos finales.";
-            if (solicitudId <= 0) return false;
-            var inspecciones = new InspeccionDAO().ListarPorSolicitud(solicitudId);
-            if (inspecciones == null || inspecciones.Count == 0) return false;
-            var estaciones = new SolicitudEstacionDAO().ListarPorSolicitud(solicitudId);
             Func<InspeccionInformeTecnico, bool> cumple = informe => InformeListoParaPreparacion(informe)
                 && (!requiereAprobacion || Array.Exists(new[] { "APROBADO_DIRECCION", "APROBADO_DIRDAC", "INFORME_APROBADO_DIRECCION",
                     "INFORME_TECNICO_APROBADO", "INFORME_TECNICO_APROBADO_DIRECCION", "INFORME_TECNICO_APROBADO_DIRDAC", "INFORME_TECNICO_APROBADO_DCAV" },
                     e => string.Equals(e, informe.EstadoInforme, StringComparison.OrdinalIgnoreCase)));
+            var hayInspecciones = false;
+            foreach (var item in EnumerarInformesRequeridos(solicitudId))
+            {
+                hayInspecciones = true;
+                if (cumple(item.Informe)) continue;
+                if (item.Estacion != null)
+                {
+                    motivo = requiereAprobacion
+                        ? "Para firmar los documentos finales, el informe de " + item.Estacion.EstacionCodigo + " debe estar finalizado, firmado por el Inspector y aprobado por DCAV."
+                        : "Debe finalizar y firmar el informe satisfactorio de la estacion " + item.Estacion.EstacionCodigo + ".";
+                }
+                return false;
+            }
+            if (!hayInspecciones) return false;
+            motivo = string.Empty;
+            return true;
+        }
+
+        public InspeccionInformeTecnico ObtenerSiguienteInformePendienteDcav(int solicitudId, int informeActual)
+        {
+            return SeleccionarSiguienteInformePendienteDcav(
+                EnumerarInformesRequeridos(solicitudId).Select(item => item.Informe), informeActual);
+        }
+
+        public static InspeccionInformeTecnico SeleccionarSiguienteInformePendienteDcav(
+            IEnumerable<InspeccionInformeTecnico> informes, int informeActual)
+        {
+            var vigentes = informes.Where(informe => informe != null).ToList();
+            var posicionActual = vigentes.FindIndex(informe => informe.CodigoInforme == informeActual);
+            return vigentes.Skip(posicionActual + 1).Concat(vigentes.Take(posicionActual))
+                .FirstOrDefault(informe => InformeListoParaPreparacion(informe) && !informe.FirmadoDirdac
+                    && EsEstadoPendienteAprobacionDcav(informe.EstadoInforme));
+        }
+
+        public static bool EsEstadoPendienteAprobacionDcav(string estado)
+        {
+            var token = InformeTecnicoEstadosInstitucionales.NormalizarToken(estado);
+            return token == AocrEstadosProceso.PendienteRevisionInformeDcav
+                || token == AocrEstadosProceso.PendienteRevisionInformeDirdac;
+        }
+
+        private IEnumerable<(SolicitudEstacionInspeccion Estacion, InspeccionInformeTecnico Informe)> EnumerarInformesRequeridos(int solicitudId)
+        {
+            if (solicitudId <= 0) yield break;
+            var inspecciones = new InspeccionDAO().ListarPorSolicitud(solicitudId);
+            if (inspecciones == null || inspecciones.Count == 0) yield break;
+            var estaciones = new SolicitudEstacionDAO().ListarPorSolicitud(solicitudId);
             foreach (var inspeccion in inspecciones)
             {
                 var estacionesInspeccion = estaciones.FindAll(e => e.Activo && (!e.InspeccionId.HasValue || e.InspeccionId == inspeccion.CodigoInspeccion));
                 if (estacionesInspeccion.Count == 0)
-                {
-                    if (!cumple(InformeDao.ObtenerUltimoPorInspeccion(inspeccion.CodigoInspeccion))) return false;
-                }
+                    yield return (null, InformeDao.ObtenerUltimoPorInspeccion(inspeccion.CodigoInspeccion));
                 foreach (var estacion in estacionesInspeccion)
-                {
-                    if (!cumple(InformeDao.ObtenerUltimoPorInspeccion(inspeccion.CodigoInspeccion, estacion.Id)))
-                    {
-                        motivo = requiereAprobacion
-                            ? "Para firmar los documentos finales, el informe de " + estacion.EstacionCodigo + " debe estar finalizado, firmado por el Inspector y aprobado por DCAV."
-                            : "Debe finalizar y firmar el informe satisfactorio de la estacion " + estacion.EstacionCodigo + ".";
-                        return false;
-                    }
-                }
+                    yield return (estacion, InformeDao.ObtenerUltimoPorInspeccion(inspeccion.CodigoInspeccion, estacion.Id));
             }
-            motivo = string.Empty;
-            return true;
         }
 
         public static bool InformeListoParaPreparacion(InspeccionInformeTecnico informe)

@@ -261,6 +261,10 @@ namespace CapaPresentacion.Controllers
             var solicitudesDashboard = (_solicitudDao.ObtenerTodos() ?? new List<SolicitudAOCR>())
                 .GroupBy(s => s.CodigoSolicitud).ToDictionary(g => g.Key, g => g.First());
             var estadosActivos = new AocrProcesoEstadoDAO().ObtenerEstadosActivosPorSolicitud(solicitudIds);
+            var hallazgosPorSolicitud = new InspeccionInformeDAO().ListarHallazgosFirmados(solicitudIds.ToArray())
+                .ToLookup(h => h.CodigoSolicitud);
+            var usuariosLv = new ListaVerificacionOperacionalEaeDAO().ObtenerUsuariosConUltimaActividadLv(
+                inspeccionesPorSolicitud.Values.Select(i => i.CodigoInspeccion).Distinct().ToArray());
             var revisionCoordinadorDashboard = new RevisionDocumentalCoordinadorService();
             var nombresUsuariosDashboard = new Dictionary<int, string>();
             Func<int, string> nombreUsuarioDashboard = usuarioId =>
@@ -310,14 +314,21 @@ namespace CapaPresentacion.Controllers
                 var inspeccionHabilitada = revisionDocumental.DocumentacionAprobada
                     && revisionCoordinadorDashboard.EstaAceptadaParaInspector(codigoSolicitud,
                         solicitudDashboard != null ? solicitudDashboard.CodigoTecnico.GetValueOrDefault() : 0);
+                var hallazgosFirmados = hallazgosPorSolicitud[codigoSolicitud];
+                var puedeVerHallazgosEnExpediente = puedeGestionarAsignacion && hallazgosFirmados.Any();
+                var situacionHallazgoRt = SituacionTramiteDashboardHelper.ResolverHallazgoParaRt(hallazgosFirmados);
                 var situacion = SituacionTramiteDashboardHelper.Resolver(solicitudDashboard?.Estado,
                     tieneInspector, inspeccionHabilitada, revisionDocumental.DocumentosObservadosDevueltos > 0,
                     revisionCoord?.Estado, revisionDocumental.ResponsableActual,
-                    estadosActivos.TryGetValue(codigoSolicitud, out var estadoActivo) ? estadoActivo : null);
+                    estadosActivos.TryGetValue(codigoSolicitud, out var estadoActivo) ? estadoActivo : null, situacionHallazgoRt);
+                var hallazgoEnBandejaRt = situacionHallazgoRt != null && situacion.Situacion == situacionHallazgoRt;
+                var inspectorPrincipal = solicitudDashboard?.CodigoTecnico ?? 0;
+                var usuarioInspeccion = situacion.Etapa == 4 && inspeccion != null
+                    && usuariosLv.TryGetValue(inspeccion.CodigoInspeccion, out var usuarioLv) ? usuarioLv : inspectorPrincipal;
                 var usuarioActual = situacion.Responsable == "RT"
                     ? "RT — " + FirstNonEmpty(nombreUsuarioDashboard(solicitudDashboard?.CodigoUsuario ?? 0), "sin usuario identificado")
                     : situacion.Responsable == "INSPECTOR"
-                    ? "Inspector — " + FirstNonEmpty(nombreUsuarioDashboard(solicitudDashboard?.CodigoTecnico ?? 0), inspector)
+                    ? "Inspector — " + FirstNonEmpty(nombreUsuarioDashboard(usuarioInspeccion), nombreUsuarioDashboard(inspectorPrincipal), inspector)
                     : situacion.Responsable == "COORDINADOR" ? "Coordinación — bandeja del equipo"
                     : situacion.Responsable == "DCAV" ? "DCAV — bandeja del equipo"
                     : situacion.Responsable == "DIRDAC" ? "DIRDAC — bandeja del equipo"
@@ -326,13 +337,13 @@ namespace CapaPresentacion.Controllers
                 var pendienteRevisionFinal = situacion.PendienteRevisionFinalCoordinacion;
                 var enRevisionDocumental = situacion.Etapa == 3 && situacion.Responsable != "RT";
                 var enRevision = pendienteRevisionFinal || enRevisionDocumental;
-                var listoParaFirma = !enRevision && documento != null &&
+                var listoParaFirma = !hallazgoEnBandejaRt && !enRevision && documento != null &&
                     ((firmaInspector && !firmaDirdac)
                     || (!firmaInspector && string.Equals(estadoInspeccion, "FINALIZADA", StringComparison.OrdinalIgnoreCase)));
                 var etapaActual = enRevision ? "VERIFICACION"
                     : DeterminarEtapaActual(estadoDocumental, estadoInspeccion, tieneInspector, firmaInspector, firmaDirdac, listoParaFirma);
                 if (situacion.Etapa == 4) etapaActual = "INSPECCION";
-                var estadoGeneral = enRevision ? "EN_VERIFICACION"
+                var estadoGeneral = hallazgoEnBandejaRt ? "OBSERVADO" : enRevision ? "EN_VERIFICACION"
                     : DeterminarEstadoGeneral(estadoDocumental, estadoInspeccion, firmaDirdac, listoParaFirma, etapaActual);
                 var fecha = MaxDate(
                     documento != null ? documento.FechaUltimaActualizacion : null,
@@ -369,6 +380,11 @@ namespace CapaPresentacion.Controllers
                 if (pendienteRevisionFinal || (enRevisionDocumental && situacion.Responsable == "DCAV"))
                 {
                     textoAccionPrincipal = "Ver expediente";
+                }
+                else if (puedeVerHallazgosEnExpediente)
+                {
+                    textoAccionPrincipal = "Ver hallazgos";
+                    urlAccionPrincipal = urlDetalle + "#hallazgos-inspeccion";
                 }
                 else if (!string.IsNullOrWhiteSpace(urlFirmar))
                 {
@@ -413,11 +429,11 @@ namespace CapaPresentacion.Controllers
                     urlAccionPrincipal = urlVerDocumento;
                 }
 
-                var columnaKanban = enRevision ? "EN_REVISION"
+                var columnaKanban = hallazgoEnBandejaRt ? "OBSERVADOS" : enRevision ? "EN_REVISION"
                     : DeterminarColumnaKanban(estadoDocumental, estadoInspeccion, estadoGeneral, etapaActual, listoParaFirma);
                 var colorKanban = DeterminarColorKanban(columnaKanban);
                 var resumenKanban = pendienteRevisionFinal ? "Coordinación debe revisar el expediente para continuar."
-                    : enRevisionDocumental ? situacion.Situacion
+                    : hallazgoEnBandejaRt || enRevisionDocumental ? situacion.Situacion
                     : ConstruirResumenKanban(estadoDocumental, estadoInspeccion, listoParaFirma, firmaInspector, firmaDirdac);
                 var esUrgente = !enRevision && (string.Equals(columnaKanban, "OBSERVADOS", StringComparison.OrdinalIgnoreCase)
                     || string.Equals(estadoDocumental, "OBSERVADO", StringComparison.OrdinalIgnoreCase)
@@ -436,6 +452,7 @@ namespace CapaPresentacion.Controllers
                     EstadoGeneral = estadoGeneral,
                     EstadoDocumental = estadoDocumental,
                     EstadoInspeccion = estadoInspeccion,
+                    TieneHallazgosFirmados = puedeVerHallazgosEnExpediente,
                     Inspector = inspector,
                     SituacionTramite = situacion.Situacion,
                     UsuarioActual = usuarioActual,

@@ -42,6 +42,41 @@ namespace CapaDatos.DAOs
             }
         }
 
+        public IDictionary<int, int> ObtenerUsuariosConUltimaActividadLv(int[] inspecciones)
+        {
+            var usuarios = new Dictionary<int, int>();
+            if (inspecciones.Length == 0) return usuarios;
+
+            const string sql = @"SELECT DISTINCT ON (i.codigo_inspeccion) i.codigo_inspeccion, u.idusuario
+FROM public.aocr_tblv_operacional_eae lv
+JOIN public.aocr_tbinspeccion i ON i.codigo_inspeccion = lv.codigo_inspeccion
+JOIN public.usuario u ON u.idusuario = COALESCE(lv.updated_by, lv.created_by)
+LEFT JOIN public.aocr_tbsolicitud_estacion e ON e.id = lv.estacion_id AND e.solicitud_id = i.codigo_solicitud
+WHERE i.codigo_inspeccion = ANY(@inspecciones) AND lv.vigente
+  AND (lv.estacion_id IS NULL OR (e.activo AND (e.inspeccion_id IS NULL OR e.inspeccion_id = i.codigo_inspeccion)))
+  AND COALESCE(u.estadoactividad::text, '1') = '1'
+  AND (u.idusuario = COALESCE(NULLIF(e.inspector_id, 0), i.codigo_inspector)
+       OR (COALESCE(NULLIF(e.inspector_id, 0), i.codigo_inspector) = i.codigo_inspector AND EXISTS (
+           SELECT 1 FROM public.aocr_tbdesignacion_inspector d
+           WHERE d.solicitud_id = i.codigo_solicitud AND d.vigente AND d.firmado
+             AND d.estacion_id IS NULL AND (d.inspeccion_id IS NULL OR d.inspeccion_id = i.codigo_inspeccion)
+             AND d.inspector_id = i.codigo_inspector
+             AND NULLIF(TRIM(d.ruta_documento_firmado), '') IS NOT NULL
+             AND COALESCE(lv.updated_at, lv.created_at) >= d.fecha_firma
+             AND TRIM(d.inspector_apoyo_cedula) = TRIM(u.codigousuario::text)
+       )))
+ORDER BY i.codigo_inspeccion, COALESCE(lv.updated_at, lv.created_at) DESC NULLS LAST, lv.codigo_lv DESC;";
+            using (var cn = new NpgsqlConnection(_cs))
+            using (var cmd = new NpgsqlCommand(sql, cn))
+            {
+                cn.Open();
+                cmd.Parameters.AddWithValue("@inspecciones", inspecciones);
+                using (var rd = cmd.ExecuteReader())
+                    while (rd.Read()) usuarios.Add(rd.GetInt32(0), rd.GetInt32(1));
+            }
+            return usuarios;
+        }
+
         public ListaVerificacionOperacionalEae ObtenerPorInspeccionYEstacion(int codigoInspeccion, int? estacionId)
         {
             return ObtenerUltimaPorInspeccion(codigoInspeccion, estacionId);

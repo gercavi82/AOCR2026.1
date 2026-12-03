@@ -1452,9 +1452,12 @@
                     <button type="submit" class="btn btn-outline-primary" data-lv-submit-action="guardar">
                         <i class="fas fa-save me-1"></i> Guardar LV
                     </button>
-                    <button type="submit" class="btn btn-primary" name="finalizar" value="true" data-lv-submit-action="finalizar">
-                        <i class="fas fa-file-pdf me-1"></i> Finalizar LV
-                    </button>
+                    @if (vm.PuedeFinalizar)
+                    {
+                        <button type="submit" class="btn btn-primary" name="finalizar" value="true" data-lv-submit-action="finalizar">
+                            <i class="fas fa-file-pdf me-1"></i> Finalizar LV
+                        </button>
+                    }
                 </div>
             }
         }

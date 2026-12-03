@@ -2030,6 +2030,47 @@
         </div>
     }
 
+    @{ var hallazgosFirmados = ViewBag.HallazgosInspeccionFirmados as IList<CapaModelo.HallazgoInspeccionFirmado>; }
+    @if (hallazgosFirmados != null && hallazgosFirmados.Count > 0)
+    {
+        var esRevisionCoordinacion = permisosRolActivo.EsCoordinadorRol || permisosRolActivo.EsAdministrador;
+        <section id="hallazgos-inspeccion" class="card aocr-detail-card aocr-review-card warning mb-4">
+            <div class="card-body p-4">
+                <h2 class="h5">Resultado de inspección: Insatisfactorio</h2>
+                @if (!esRevisionCoordinacion)
+                {
+                    <p>El inspector firmó el informe con resultado insatisfactorio. Las acciones de subsanación se habilitan tras la aprobación de la no conformidad por Coordinación.</p>
+                }
+                @foreach (var hallazgo in hallazgosFirmados)
+                {
+                    <div class="mb-3">
+                        @if (!string.IsNullOrWhiteSpace(hallazgo.Estacion))
+                        {
+                            <h3 class="h6">Estación @hallazgo.Estacion</h3>
+                        }
+                        <p class="mb-0" style="white-space: pre-wrap">@(string.IsNullOrWhiteSpace(hallazgo.Hallazgos) ? "El informe no registra un detalle de hallazgos." : hallazgo.Hallazgos)</p>
+                        @if (esRevisionCoordinacion)
+                        {
+                            var estadoNc = (hallazgo.EstadoNoConformidad ?? string.Empty).Trim().ToUpperInvariant();
+                            var pendienteCoordinacion = estadoNc == "FIRMADA_INSPECTOR";
+                            var textoNc = pendienteCoordinacion ? "No conformidad pendiente de aprobación por Coordinación."
+                                : estadoNc == "DEVUELTA_INSPECTOR" ? "No conformidad devuelta al inspector."
+                                : estadoNc == "FIRMADA_COORDINADOR" ? "No conformidad aprobada por Coordinación."
+                                : estadoNc == "" || estadoNc == "BORRADOR" || estadoNc == "GENERADA"
+                                    ? "No conformidad pendiente de firma del inspector."
+                                    : "Consulte el estado de la no conformidad en el detalle de la inspección.";
+                            <p class="mt-2 mb-2 fw-semibold">@textoNc</p>
+                            var urlInspeccion = Url.Action("Detalle", "Inspeccion", new { id = hallazgo.CodigoInspeccion, estacionId = hallazgo.EstacionId, codigoInforme = hallazgo.CodigoInforme });
+                            <a class="btn btn-sm btn-outline-primary" href="@(urlInspeccion + (pendienteCoordinacion ? "#revision-no-conformidad" : ""))">
+                                @(pendienteCoordinacion ? "Revisar no conformidad" : "Ver detalle de inspección")
+                            </a>
+                        }
+                    </div>
+                }
+            </div>
+        </section>
+    }
+
     @if (!procesoCerradoOperativamente && !esSolicitudModificacion
         && (permisosRolActivo.EsCoordinadorRol || permisosRolActivo.EsAdministrador))
     {

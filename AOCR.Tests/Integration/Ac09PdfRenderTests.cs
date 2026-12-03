@@ -33,8 +33,10 @@ namespace AOCR.Tests.Integration
     [TestClass]
     public class Ac09PdfRenderTests
     {
-        [TestMethod]
-        public void PlantillaReal_GeneraPdfPreliminarYDefinitivo_ConHistoricoYTextoLargo()
+        [DataTestMethod]
+        [DataRow(null, "Base canónica Quito")]
+        [DataRow("GYE", "GYE")]
+        public void PlantillaReal_GeneraPdfPreliminarYDefinitivo_ConHistoricoYTextoLargo(string estacionCodigo, string estacionEsperada)
         {
             var root = Ac09InformeTecnicoTests.Root();
             var source = File.ReadAllText(Path.Combine(root, "CapaPresentacion/Views/Inspeccion/InformeTecnicoPdf.cshtml"));
@@ -54,13 +56,14 @@ namespace AOCR.Tests.Integration
                     typeof(InformeTecnicoPdfViewModel).Assembly.Location, typeof(Inspeccion).Assembly.Location });
                 var result = provider.CompileAssemblyFromDom(parameters, generated.GeneratedCode);
                 Assert.IsFalse(result.Errors.HasErrors, string.Join("; ", result.Errors.Cast<CompilerError>()));
-                var output = Path.Combine(root, "TestResults", "ac09 revisión # &");
+                var output = Path.Combine(root, "TestResults", "ac09 revisión # &", estacionCodigo ?? "general");
                 Directory.CreateDirectory(output);
                 foreach (var preview in new[] { true, false })
                 {
                     var page = (Ac09PdfPage)Activator.CreateInstance(result.CompiledAssembly.GetType("Ac09Generated.InformeRender"));
                     page.Model = new InformeTecnicoPdfViewModel
                     {
+                        EstacionCodigo = estacionCodigo,
                         EsVistaPrevia = preview, MostrarMarcaAguaBorrador = preview, MostrarFirmas = true,
                         Inspeccion = new Inspeccion { CodigoInspeccion = 940, CodigoSolicitud = 700, Lugar = "Base canónica Quito", Tipo = "Renovación", InspectorPrincipalNombre = "Inspector de prueba", FechaProgramada = new DateTime(2026,9,7) },
                         Solicitud = new SolicitudAOCR { NombreOperador = "Operador de prueba", RazonSocial = "Operador canónico de prueba", NumeroSolicitud = "AOCR700-2026" },
@@ -81,7 +84,7 @@ namespace AOCR.Tests.Integration
                     foreach (var label in new[] { "1. ANTECEDENTES", "2. OBJETIVO", "3. BASE LEGAL", "4. DESARROLLO DEL PROCESO", "5. HALLAZGOS", "6. CONCLUSIONES", "7. RECOMENDACIONES" }) StringAssert.Contains(layout, label);
                     StringAssert.Contains(HttpUtility.HtmlDecode(layout), "Alcance histórico conservado");
                     StringAssert.Contains(HttpUtility.HtmlDecode(layout), "Observación histórica conservada");
-                    StringAssert.Contains(HttpUtility.HtmlDecode(layout), "Base canónica Quito");
+                    StringAssert.Contains(HttpUtility.HtmlDecode(layout), "<strong>Estación:</strong> " + estacionEsperada + "</p>");
                     Assert.IsFalse(layout.Contains("NO IMPRIMIR COBERTURA HISTORICA"));
                     Assert.IsFalse(layout.Contains("<script>alert(1)</script>"));
                     Assert.AreEqual(preview, layout.Contains("BORRADOR / VISTA PREVIA"));

@@ -9,6 +9,25 @@ namespace AOCR.Tests.Unit
     public class AocrInspeccionAuthorizationTests
     {
         [TestMethod]
+        public void ApoyoLv_RequiereOficioVigenteFirmadoDelExpedienteYLaMismaIdentidad()
+        {
+            var inspeccion = new CapaModelo.Inspeccion { CodigoSolicitud = 6, CodigoInspeccion = 4, CodigoInspector = 82 };
+            var oficio = new CapaModelo.AocrDesignacionInspector
+            {
+                SolicitudId = 6, InspeccionId = 4, InspectorId = 82, InspectorApoyoCedula = "APOYO-1",
+                Vigente = true, Firmado = true, FechaFirma = new System.DateTime(2026, 12, 2),
+                RutaDocumentoFirmado = "oficio.pdf"
+            };
+            Assert.IsTrue(CapaNegocio.Services.AocrAuthorizationService.EsApoyoLv(inspeccion, oficio, " apoyo-1 "));
+            Assert.IsFalse(CapaNegocio.Services.AocrAuthorizationService.EsApoyoLv(inspeccion, oficio, "otro-usuario"));
+            oficio.InspeccionId = 9;
+            Assert.IsFalse(CapaNegocio.Services.AocrAuthorizationService.EsApoyoLv(inspeccion, oficio, "APOYO-1"));
+            oficio.InspeccionId = 4;
+            oficio.Firmado = false;
+            Assert.IsFalse(CapaNegocio.Services.AocrAuthorizationService.EsApoyoLv(inspeccion, oficio, "APOYO-1"));
+        }
+
+        [TestMethod]
         public void BandejaIncluyeInformesPendientesAunqueCambieEstadoCentral()
         {
             var dao = new CapaDatos.DAOs.InspeccionInformeDAO();

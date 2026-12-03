@@ -150,7 +150,8 @@ namespace AOCR.Tests.Unit
 
             // En DesignarInspector: solo estados válidos de designación permitidos
             StringAssert.Contains(daoSource, "permiteDesignacion =");
-            StringAssert.Contains(daoSource, "Debe estar en Aceptación Documental DIRCAV");
+            StringAssert.Contains(daoSource, "AocrEstadosProceso.PermiteDesignacionDircav(estadoActual)");
+            StringAssert.Contains(daoSource, "Primero pulse Aceptar Documentación");
             StringAssert.Contains(serviceSource, "HttpStatusCode = 409");
         }
         #endregion

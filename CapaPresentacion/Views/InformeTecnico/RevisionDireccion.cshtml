@@ -33,6 +33,10 @@
                     <div class="small text-muted">Estado actual</div>
                     <div class="fs-5 fw-semibold">@vm.EstadoInforme</div>
                     <div class="small text-muted mt-2">Solicitud @vm.NumeroSolicitud</div>
+                    @if (vm.RevisaEstacionesParaFirmaCl && !string.IsNullOrWhiteSpace(vm.Estacion))
+                    {
+                        <div class="small text-muted">Estación @vm.Estacion</div>
+                    }
                 </div>
             </div>
         </div>
@@ -232,7 +236,7 @@
         <div class="col-12 col-xl-4">
             <div class="card border-0 shadow-sm h-100">
                 <div class="card-body">
-                    <h2 class="h5 mb-3">Decisión institucional final</h2>
+                    <h2 class="h5 mb-3">@(vm.RevisaEstacionesParaFirmaCl ? "Revisión de la estación" : "Decisión institucional final")</h2>
                     @if (vm.PuedeAprobarDecisionFinal || vm.PuedeDevolverConObservacion)
                     {
                         if (vm.PuedeAprobarDecisionFinal)
@@ -243,10 +247,13 @@
                                 <input type="hidden" name="codigoInforme" value="@vm.CodigoInforme" />
                                 <div>
                                     <label class="form-label">Observación institucional opcional</label>
-                                    <textarea name="observacionDireccion" class="form-control" rows="3" placeholder="Puede registrar una observación antes de aprobar."></textarea>
+                                    <textarea name="observacionDireccion" class="form-control" rows="3" placeholder="Puede registrar una observación sobre el informe."></textarea>
                                 </div>
                                 <button type="submit" class="btn btn-success">
-                                    <i class="fas fa-check-circle"></i> Aprobar decisión final
+                                    <i class="fas fa-check-circle"></i>
+                                    @(vm.RevisaEstacionesParaFirmaCl
+                                        ? (string.IsNullOrWhiteSpace(vm.UrlSiguienteEstacion) ? "Confirmar revisión de la estación" : "Continuar revisión de la siguiente estación")
+                                        : "Aprobar decisión final")
                                 </button>
                             }
                         }
@@ -263,6 +270,14 @@
                                 <i class="fas fa-undo"></i> Devolver con observación
                             </button>
                         }
+                    }
+                    else if (!string.IsNullOrWhiteSpace(vm.UrlAprobacionFinalCl))
+                    {
+                        <a class="btn btn-success w-100" href="@vm.UrlAprobacionFinalCl">Aprobación final - Firma CL</a>
+                    }
+                    else if (vm.RevisaEstacionesParaFirmaCl && !string.IsNullOrWhiteSpace(vm.UrlSiguienteEstacion))
+                    {
+                        <a class="btn btn-primary w-100" href="@vm.UrlSiguienteEstacion">Continuar revisión de la siguiente estación</a>
                     }
                     else
                     {

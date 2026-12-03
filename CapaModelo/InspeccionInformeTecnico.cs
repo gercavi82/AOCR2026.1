@@ -60,4 +60,17 @@ namespace CapaModelo
         public DateTime? FechaDevolucion { get; set; }
         public string UsuarioDevolucion { get; set; }
     }
+
+    public class HallazgoInspeccionFirmado
+    {
+        public int CodigoSolicitud { get; set; }
+        public int CodigoInspeccion { get; set; }
+        public int CodigoInforme { get; set; }
+        public int? EstacionId { get; set; }
+        public string Estacion { get; set; }
+        public string Hallazgos { get; set; }
+        public string EstadoNoConformidad { get; set; }
+        public string RutaNoConformidad { get; set; }
+        public bool TieneNuevaInspeccion { get; set; }
+    }
 }

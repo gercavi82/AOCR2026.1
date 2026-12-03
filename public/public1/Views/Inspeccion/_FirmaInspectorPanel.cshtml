@@ -177,6 +177,17 @@ else if (informeTecnico != null)
                         <i class="fas fa-file-pdf"></i> Ver PDF firmado
                     </a>
                 }
+                @if (vm.PuedeRegistrarAvisoHallazgosRt)
+                {
+                    using (Html.BeginForm("RegistrarAvisoHallazgosInforme", "Inspeccion", FormMethod.Post, new { @class = "mt-2" }))
+                    {
+                        @Html.AntiForgeryToken()
+                        @Html.Hidden("id", codigoInspeccion)
+                        @Html.Hidden("estacionId", informeTecnico.EstacionId)
+                        @Html.Hidden("codigoInforme", informeTecnico.CodigoInforme)
+                        <button type="submit" class="btn btn-sm btn-outline-primary btn-prevenir-doble">Registrar aviso de hallazgos al RT</button>
+                    }
+                }
             </div>
         </div>
     }
@@ -226,12 +237,12 @@ else if (informeTecnico != null)
     @* ── Panel de firma de No Conformidad ── *@
     if (requiereNoConformidad && pasoFirmado && puedeFirmarNoConformidad)
     {
-        <div class="it-panel" style="margin-top: 20px; border-left-color: #e53935;">
+        <div class="it-panel" data-aocr-nc-signature-panel="true" tabindex="-1" style="margin-top: 20px; border-left-color: #e53935;">
             <h4><i class="fas fa-exclamation-triangle" style="color: #e53935;"></i> Generar y Firmar No Conformidad</h4>
             <p class="hint">El informe técnico tiene resultado insatisfactorio. Debe definir la ruta a seguir y firmar digitalmente la No Conformidad.</p>
 
             <div class="it-actions" style="margin-bottom: 15px;">
-                <a href="@Url.Action("VistaPreviaNcPdf", "Inspeccion", new { id = codigoInspeccion, estacionId = (informeTecnico != null ? informeTecnico.EstacionId : null) })" target="_blank" class="it-btn it-btn-secondary">
+                <a href="@Url.Action("VistaPreviaNcPdf", "Inspeccion", new { id = codigoInspeccion, estacionId = informeTecnico.EstacionId, codigoInforme = informeTecnico.CodigoInforme })" target="_blank" class="it-btn it-btn-secondary">
                     <i class="fas fa-search"></i> Vista previa de la NC (Borrador)
                 </a>
             </div>
@@ -275,13 +286,13 @@ else if (informeTecnico != null)
             }
         </div>
     }
-    else if (requiereNoConformidad && pasoFirmado && !puedeFirmarNoConformidad)
+    else if (requiereNoConformidad && pasoFirmado && !string.IsNullOrWhiteSpace(vm.NoConformidad?.RutaPdfFirmadoInspector))
     {
         <div class="it-panel" style="margin-top: 20px; border-left-color: #4caf50;">
             <h4><i class="fas fa-check-circle" style="color: #4caf50;"></i> No Conformidad Generada</h4>
             <p>La No Conformidad (NC) ha sido generada y firmada.</p>
             <div class="it-actions">
-                <a href="@Url.Action("VerInforme", "Inspeccion", new { id = codigoInspeccion, estacionId = (informeTecnico != null ? informeTecnico.EstacionId : null) })" target="_blank" class="it-btn it-btn-secondary">
+                <a href="@Url.Action("DescargarNcInspector", "Inspeccion", new { codigoNoConformidad = vm.NoConformidad.CodigoNoConformidad })" target="_blank" class="it-btn it-btn-secondary">
                     <i class="far fa-file-pdf"></i> Descargar NC Firmada
                 </a>
             </div>
