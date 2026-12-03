@@ -63,7 +63,6 @@ namespace CapaPresentacion.Models.ViewModels
         public bool RequiereNoConformidad { get; set; }
         public CapaModelo.NoConformidad NoConformidad { get; set; }
         public bool PuedeFirmarNoConformidad { get; set; }
-        public bool PuedeRegistrarAvisoHallazgosRt { get; set; }
 
         public FirmaInspectorPanelVm()
         {
@@ -80,6 +79,7 @@ namespace CapaPresentacion.Models.ViewModels
         public bool PuedeEditar { get; set; }
         public bool PuedeFinalizar { get; set; }
         public bool PuedeFirmar { get; set; }
+        public string NombreResponsableFirma { get; set; }
         public bool EstaFirmada { get; set; }
         public string UrlVisualizacion { get; set; }
         public string UrlDescarga { get; set; }

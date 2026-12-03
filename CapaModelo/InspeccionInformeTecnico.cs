@@ -63,6 +63,7 @@ namespace CapaModelo
 
     public class HallazgoInspeccionFirmado
     {
+        public int? CodigoNoConformidad { get; set; }
         public int CodigoSolicitud { get; set; }
         public int CodigoInspeccion { get; set; }
         public int CodigoInforme { get; set; }

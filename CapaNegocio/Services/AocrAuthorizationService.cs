@@ -153,7 +153,6 @@ namespace CapaNegocio.Services
             { "Inspeccion/FinalizarInformeTecnico", new[] { "InspectorTecnico", "Administrador" } },
             { "Inspeccion/FirmarInformeInspector", new[] { "InspectorTecnico" } },
             { "Inspeccion/FirmarNcInspector", new[] { "InspectorTecnico" } },
-            { "Inspeccion/RegistrarAvisoHallazgosInforme", new[] { "InspectorTecnico" } },
             { "Inspeccion/GuardarListaVerificacionOperacionalEae", new[] { "InspectorTecnico", "Administrador" } },
             { "Inspeccion/FinalizarListaVerificacionOperacionalEae", new[] { "InspectorTecnico", "Administrador" } },
             { "Inspeccion/FirmarListaVerificacionOperacionalEae", new[] { "InspectorTecnico" } },

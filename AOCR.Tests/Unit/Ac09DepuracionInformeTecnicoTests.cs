@@ -204,6 +204,18 @@ namespace AOCR.Tests.Unit
         }
 
         [TestMethod]
+        public void HallazgoDelExpediente_AbreInformeFirmadoAntesDeRemitirLaNoConformidad()
+        {
+            var detalle = File.ReadAllText(ResolverRuta(@"CapaPresentacion\Views\SolicitudAOCR\Detalle.cshtml"));
+            var informe = detalle.IndexOf("Ver informe técnico firmado por el inspector", StringComparison.Ordinal);
+            var remision = detalle.IndexOf("if (pendienteCoordinacion && permisosRolActivo.EsCoordinadorRol)", StringComparison.Ordinal);
+
+            Assert.IsTrue(informe >= 0 && informe < remision);
+            StringAssert.Contains(detalle, "codigoInforme = hallazgo.CodigoInforme, estacionId = hallazgo.EstacionId, soloFirmado = true");
+            StringAssert.Contains(detalle, "Se habilita cuando el inspector firma la no conformidad.");
+        }
+
+        [TestMethod]
         public void Test09_ModeloYDao_ConservanColumnasHistoricasSinEliminacionDestructiva()
         {
             // Validar que la entidad InspeccionInformeTecnico mantiene las propiedades

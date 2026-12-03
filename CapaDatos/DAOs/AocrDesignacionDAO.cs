@@ -472,6 +472,37 @@ WHERE id = @id;";
             }
         }
 
+        public bool PuedeRelevarInspector(int solicitudId)
+        {
+            using (var cn = new NpgsqlConnection(_connectionString))
+            {
+                cn.Open();
+                return PuedeRelevarInspector(solicitudId, cn, null);
+            }
+        }
+
+        private static bool PuedeRelevarInspector(int solicitudId, NpgsqlConnection cn, NpgsqlTransaction tx)
+        {
+            const string sql = @"SELECT EXISTS (
+    SELECT 1 FROM public.aocr_tbdesignacion_inspector d
+    WHERE d.solicitud_id=@solicitud AND d.estacion_id IS NULL AND d.vigente AND d.firmado
+    AND d.fecha_firma IS NOT NULL AND NULLIF(TRIM(d.ruta_documento_firmado), '') IS NOT NULL
+) AND NOT EXISTS (
+    SELECT 1 FROM public.aocr_tblv_operacional_eae lv
+    JOIN public.aocr_tbinspeccion i ON i.codigo_inspeccion=lv.codigo_inspeccion
+    WHERE i.codigo_solicitud=@solicitud AND lv.vigente AND lv.firmado_tecnico
+) AND NOT EXISTS (
+    SELECT 1 FROM public.aocr_tbinforme_inspeccion f
+    JOIN public.aocr_tbinspeccion i ON i.codigo_inspeccion=f.codigo_inspeccion
+    WHERE i.codigo_solicitud=@solicitud AND f.firmado_inspector
+);";
+            using (var cmd = new NpgsqlCommand(sql, cn, tx))
+            {
+                cmd.Parameters.AddWithValue("@solicitud", solicitudId);
+                return Convert.ToBoolean(cmd.ExecuteScalar());
+            }
+        }
+
         public AocrDesignacionInspector ObtenerDesignacionVigente(int solicitudId, int? estacionId = null)
         {
             using (var conn = CrearConexion())
@@ -928,7 +959,9 @@ WHERE r.solicitud_id=@solicitud AND s.codigo_solicitud=r.solicitud_id
                         }
 
                         // 3. Validar estado de la solicitud
-                        var permiteDesignacion = AocrEstadosProceso.PermiteDesignacionDircav(estadoActual);
+                        var esRelevo = !p.EstacionId.HasValue && AocrEstadosProceso.PermiteRelevoInspector(estadoActual);
+                        var permiteDesignacion = AocrEstadosProceso.PermiteDesignacionDircav(estadoActual)
+                            || (esRelevo && PuedeRelevarInspector(p.SolicitudId, cn, tx));
 
                         if (!permiteDesignacion)
                         {
@@ -996,6 +1029,15 @@ WHERE r.solicitud_id=@solicitud AND s.codigo_solicitud=r.solicitud_id
 
                         // 6. Idempotencia: si es idéntica
                         var apoyoCedulaEntrante = (p.InspectorApoyoCedula ?? string.Empty).Trim();
+                        if (esRelevo && string.Equals(vigenteCedula, p.InspectorCedula.Trim(), StringComparison.OrdinalIgnoreCase))
+                        {
+                            tx.Rollback();
+                            return new DircavTransaccionResultado
+                            {
+                                Exitoso = false, HttpStatusCode = 400,
+                                Mensaje = "Seleccione un nuevo inspector responsable para registrar el relevo."
+                            };
+                        }
                         if (vigenteId.HasValue &&
                             string.Equals(vigenteCedula, p.InspectorCedula.Trim(), StringComparison.OrdinalIgnoreCase) &&
                             string.Equals(vigenteApoyoCedula, apoyoCedulaEntrante, StringComparison.OrdinalIgnoreCase))
@@ -1478,6 +1520,26 @@ WHERE d.id=@designacion AND i.codigo_solicitud=d.solicitud_id
                             asignarInspeccion.Parameters.AddWithValue("@designacion", desigVigente.Id);
                             asignarInspeccion.Parameters.AddWithValue("@actor", p.DircavUsuarioId);
                             asignarInspeccion.ExecuteNonQuery();
+                        }
+
+                        using (var prepararListas = new NpgsqlCommand(@"
+UPDATE public.aocr_tblv_operacional_eae lv
+SET inspector_responsable=d.inspector_nombre, cargo_inspector=s.tecnico_responsable_tipo,
+    estado_lista='LV_BORRADOR', finalizado=FALSE, fecha_finalizacion=NULL, ruta_pdf=NULL,
+    updated_at=NOW(), updated_by=@actor
+FROM public.aocr_tbdesignacion_inspector d
+JOIN public.aocr_tbsolicitud s ON s.codigo_solicitud=d.solicitud_id
+JOIN public.aocr_tbinspeccion i ON i.codigo_solicitud=d.solicitud_id
+WHERE d.id=@designacion AND i.codigo_inspeccion=lv.codigo_inspeccion
+  AND (d.inspeccion_id IS NULL OR i.codigo_inspeccion=d.inspeccion_id)
+  AND lv.vigente AND NOT lv.firmado_tecnico
+  AND EXISTS (SELECT 1 FROM public.aocr_tbdesignacion_inspector previa
+      WHERE previa.solicitud_id=d.solicitud_id AND previa.estacion_id IS NULL
+      AND previa.firmado AND previa.version<d.version AND previa.inspector_id<>d.inspector_id);", cn, tx))
+                        {
+                            prepararListas.Parameters.AddWithValue("@designacion", desigVigente.Id);
+                            prepararListas.Parameters.AddWithValue("@actor", p.DircavUsuarioId);
+                            prepararListas.ExecuteNonQuery();
                         }
                     }
 

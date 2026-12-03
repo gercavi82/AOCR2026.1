@@ -1378,6 +1378,75 @@
         </div>
     </div>
 
+    @{ var hallazgosFirmados = ViewBag.HallazgosInspeccionFirmados as IList<CapaModelo.HallazgoInspeccionFirmado>; }
+    @if (hallazgosFirmados != null && hallazgosFirmados.Count > 0)
+    {
+        var esRevisionCoordinacion = permisosRolActivo.EsCoordinadorRol || permisosRolActivo.EsAdministrador;
+        <section id="hallazgos-inspeccion" class="card aocr-detail-card aocr-review-card warning mb-4">
+            <div class="card-body p-4">
+                <h2 class="h5">Inspección insatisfactoria</h2>
+                @foreach (var hallazgo in hallazgosFirmados)
+                {
+                    <div class="mb-3" id="hallazgo-@hallazgo.CodigoInforme">
+                        @if (!string.IsNullOrWhiteSpace(hallazgo.Estacion))
+                        {
+                            <h3 class="h6">Estación @hallazgo.Estacion</h3>
+                        }
+                        <p class="mb-1"><strong>Motivo</strong></p>
+                        <p class="mb-2" style="white-space: pre-wrap">@(string.IsNullOrWhiteSpace(hallazgo.Hallazgos) ? "El informe no registra el motivo." : hallazgo.Hallazgos)</p>
+                        @if (esRevisionCoordinacion || permisosRolActivo.EsDcavRol)
+                        {
+                            var estadoNc = (hallazgo.EstadoNoConformidad ?? string.Empty).Trim().ToUpperInvariant();
+                            var pendienteCoordinacion = CapaNegocio.Helpers.SituacionTramiteDashboardHelper.NoConformidadPendienteCoordinacion(hallazgo);
+                            var textoNc = estadoNc == NoConformidad.PendienteFirmaDcav ? "No conformidad pendiente de firma de DCAV."
+                                : estadoNc == NoConformidad.FirmadaDcav ? "No conformidad firmada por DCAV. Notificación al RT encolada."
+                                : pendienteCoordinacion ? "No conformidad pendiente de revisión por Coordinación."
+                                : estadoNc == "DEVUELTA_INSPECTOR" ? "No conformidad devuelta al inspector."
+                                : estadoNc == "FIRMADA_COORDINADOR" ? "No conformidad aprobada por Coordinación."
+                                : estadoNc == "" || estadoNc == "BORRADOR" || estadoNc == "GENERADA"
+                                    ? "No conformidad pendiente de firma del inspector."
+                                    : "Consulte el estado de la no conformidad en el detalle de la inspección.";
+                            <p class="mt-2 mb-2 fw-semibold">@textoNc</p>
+                            if (hallazgo.CodigoNoConformidad.HasValue && (permisosRolActivo.EsCoordinadorRol || permisosRolActivo.EsDcavRol))
+                            {
+                                <a class="btn btn-sm btn-outline-primary" target="_blank" rel="noopener" href="@Url.Action("DescargarNcCoordinador", "Inspeccion", new { codigoNoConformidad = hallazgo.CodigoNoConformidad })">Ver PDF de la no conformidad</a>
+                            }
+                            if (pendienteCoordinacion && permisosRolActivo.EsCoordinadorRol)
+                            {
+                                using (Html.BeginForm("RemitirNcDcav", "Inspeccion", FormMethod.Post, new { @class = "d-inline-block" }))
+                                {
+                                    @Html.AntiForgeryToken()
+                                    @Html.Hidden("codigoNoConformidad", hallazgo.CodigoNoConformidad)
+                                    <button type="submit" class="btn btn-sm btn-success btn-prevenir-doble">Enviar a DCAV para firma</button>
+                                }
+                                <a class="btn btn-sm btn-outline-secondary" href="@(Url.Action("Detalle", "Inspeccion", new { id = hallazgo.CodigoInspeccion, estacionId = hallazgo.EstacionId, codigoInforme = hallazgo.CodigoInforme }) + "#revision-no-conformidad")">Revisar o devolver</a>
+                            }
+                            if (estadoNc == NoConformidad.PendienteFirmaDcav && permisosRolActivo.EsDcavRol)
+                            {
+                                using (Html.BeginForm("FirmarNcDcav", "Inspeccion", FormMethod.Post, new { enctype = "multipart/form-data", @class = "mt-3" }))
+                                {
+                                    @Html.AntiForgeryToken()
+                                    @Html.Hidden("codigoNoConformidad", hallazgo.CodigoNoConformidad)
+                                    <label class="form-label d-block">Certificado digital (.p12 o .pfx)
+                                        <input type="file" class="form-control" name="certificadoDigital" accept=".p12,.pfx" required />
+                                    </label>
+                                    <label class="form-label d-block">Contraseña del certificado
+                                        <input type="password" class="form-control" name="passwordCertificado" autocomplete="off" required />
+                                    </label>
+                                    <button type="submit" class="btn btn-success btn-prevenir-doble">Firmar y notificar al RT</button>
+                                }
+                            }
+                        }
+                        else if (permisosRolActivo.EsSolicitanteORT && hallazgo.CodigoNoConformidad.HasValue)
+                        {
+                            <a class="btn btn-sm btn-outline-primary" href="@Url.Action("DescargarNcRt", "RT", new { codigoNoConformidad = hallazgo.CodigoNoConformidad })">Descargar no conformidad firmada</a>
+                        }
+                    </div>
+                }
+            </div>
+        </section>
+    }
+
     <div class="aocr-primary-layout" id="aocrPrimaryLayout">
         <main class="aocr-primary-main" id="aocrPrimaryMain"></main>
         <aside class="aocr-primary-aside" id="aocrPrimaryAside" aria-label="Seguimiento del tr&aacute;mite"></aside>
@@ -1508,7 +1577,7 @@
                 <div class="d-flex align-items-start gap-3">
                     <div class="text-warning fs-3"><i class="fas fa-exclamation-triangle"></i></div>
                     <div>
-                        <h5 class="fw-bold text-warning mb-1">Observaciones</h5>
+                        <h5 class="fw-bold text-warning mb-1">Observación registrada en la solicitud</h5>
                         <p class="mb-0" style="white-space: pre-line;">@normalizeVisibleText(Model.Observaciones)</p>
                     </div>
                 </div>
@@ -2030,48 +2099,8 @@
         </div>
     }
 
-    @{ var hallazgosFirmados = ViewBag.HallazgosInspeccionFirmados as IList<CapaModelo.HallazgoInspeccionFirmado>; }
-    @if (hallazgosFirmados != null && hallazgosFirmados.Count > 0)
-    {
-        var esRevisionCoordinacion = permisosRolActivo.EsCoordinadorRol || permisosRolActivo.EsAdministrador;
-        <section id="hallazgos-inspeccion" class="card aocr-detail-card aocr-review-card warning mb-4">
-            <div class="card-body p-4">
-                <h2 class="h5">Resultado de inspección: Insatisfactorio</h2>
-                @if (!esRevisionCoordinacion)
-                {
-                    <p>El inspector firmó el informe con resultado insatisfactorio. Las acciones de subsanación se habilitan tras la aprobación de la no conformidad por Coordinación.</p>
-                }
-                @foreach (var hallazgo in hallazgosFirmados)
-                {
-                    <div class="mb-3">
-                        @if (!string.IsNullOrWhiteSpace(hallazgo.Estacion))
-                        {
-                            <h3 class="h6">Estación @hallazgo.Estacion</h3>
-                        }
-                        <p class="mb-0" style="white-space: pre-wrap">@(string.IsNullOrWhiteSpace(hallazgo.Hallazgos) ? "El informe no registra un detalle de hallazgos." : hallazgo.Hallazgos)</p>
-                        @if (esRevisionCoordinacion)
-                        {
-                            var estadoNc = (hallazgo.EstadoNoConformidad ?? string.Empty).Trim().ToUpperInvariant();
-                            var pendienteCoordinacion = estadoNc == "FIRMADA_INSPECTOR";
-                            var textoNc = pendienteCoordinacion ? "No conformidad pendiente de aprobación por Coordinación."
-                                : estadoNc == "DEVUELTA_INSPECTOR" ? "No conformidad devuelta al inspector."
-                                : estadoNc == "FIRMADA_COORDINADOR" ? "No conformidad aprobada por Coordinación."
-                                : estadoNc == "" || estadoNc == "BORRADOR" || estadoNc == "GENERADA"
-                                    ? "No conformidad pendiente de firma del inspector."
-                                    : "Consulte el estado de la no conformidad en el detalle de la inspección.";
-                            <p class="mt-2 mb-2 fw-semibold">@textoNc</p>
-                            var urlInspeccion = Url.Action("Detalle", "Inspeccion", new { id = hallazgo.CodigoInspeccion, estacionId = hallazgo.EstacionId, codigoInforme = hallazgo.CodigoInforme });
-                            <a class="btn btn-sm btn-outline-primary" href="@(urlInspeccion + (pendienteCoordinacion ? "#revision-no-conformidad" : ""))">
-                                @(pendienteCoordinacion ? "Revisar no conformidad" : "Ver detalle de inspección")
-                            </a>
-                        }
-                    </div>
-                }
-            </div>
-        </section>
-    }
-
     @if (!procesoCerradoOperativamente && !esSolicitudModificacion
+        && (hallazgosFirmados == null || hallazgosFirmados.Count == 0 || puedeFirmarAceptacionDocumental)
         && (permisosRolActivo.EsCoordinadorRol || permisosRolActivo.EsAdministrador))
     {
         <div class="card aocr-detail-card aocr-review-card success mb-4" id="revisionFinalCoordinacionCard">

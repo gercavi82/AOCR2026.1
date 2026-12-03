@@ -75,7 +75,7 @@ namespace CapaDatos.DAOs
                             WHERE codigo_no_conformidad=@nc
                               AND codigo_solicitud=@solicitud
                               AND UPPER(tipo_ruta)='SIN_INSPECCION'
-                              AND estado IN ('FIRMADA_COORDINADOR','EN_SUBSANACION','SUBSANACION_DEVUELTA')
+                              AND estado IN ('FIRMADA_DCAV','FIRMADA_COORDINADOR','EN_SUBSANACION','SUBSANACION_DEVUELTA')
                             FOR UPDATE;", cn, tx))
                         {
                             ncCmd.Parameters.AddWithValue("@nc", codigoNoConformidad);

@@ -45,7 +45,7 @@ ORDER BY version DESC,codigo_no_conformidad DESC LIMIT 1 FOR UPDATE;", cn, tx))
                             using (var rd=cmd.ExecuteReader()) { if(!rd.Read()){result.Mensaje="No existe NC CON_INSPECCION.";return result;}
                                 nc=new NoConformidad { CodigoNoConformidad=Convert.ToInt32(rd["codigo_no_conformidad"]), CodigoSolicitud=Convert.ToInt32(rd["codigo_solicitud"]), CodigoInspeccion=Convert.ToInt32(rd["codigo_inspeccion"]), CodigoInforme=Convert.ToInt32(rd["codigo_informe"]), Estado=Convert.ToString(rd["estado"]), TipoRuta=Convert.ToString(rd["tipo_ruta"]) }; }
                         }
-                        if (!string.Equals(nc.Estado,"FIRMADA_COORDINADOR",StringComparison.OrdinalIgnoreCase)) { result.Mensaje="La NC no está firmada por Coordinación.";return result; }
+                        if (nc.Estado != NoConformidad.FirmadaDcav && !string.Equals(nc.Estado,"FIRMADA_COORDINADOR",StringComparison.OrdinalIgnoreCase)) { result.Mensaje="La no conformidad debe estar firmada y disponible para el RT.";return result; }
 
                         int existente;
                         using(var cmd=new NpgsqlCommand(@"SELECT codigo_solicitud FROM aocr_tbsolicitud WHERE codigo_nc_origen=@nc AND deleted_at IS NULL

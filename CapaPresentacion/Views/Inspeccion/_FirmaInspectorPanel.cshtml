@@ -177,17 +177,6 @@ else if (informeTecnico != null)
                         <i class="fas fa-file-pdf"></i> Ver PDF firmado
                     </a>
                 }
-                @if (vm.PuedeRegistrarAvisoHallazgosRt)
-                {
-                    using (Html.BeginForm("RegistrarAvisoHallazgosInforme", "Inspeccion", FormMethod.Post, new { @class = "mt-2" }))
-                    {
-                        @Html.AntiForgeryToken()
-                        @Html.Hidden("id", codigoInspeccion)
-                        @Html.Hidden("estacionId", informeTecnico.EstacionId)
-                        @Html.Hidden("codigoInforme", informeTecnico.CodigoInforme)
-                        <button type="submit" class="btn btn-sm btn-outline-primary btn-prevenir-doble">Registrar aviso de hallazgos al RT</button>
-                    }
-                }
             </div>
         </div>
     }

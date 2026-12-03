@@ -222,6 +222,7 @@ namespace CapaPresentacion.Controllers
                 var permisos = SidebarPermissionHelper.Resolve(Session["Rol"] as string ?? string.Empty, Session["RolesRaw"] ?? Session["Roles"]);
                 var solicitudesConHallazgos = permisos.EsSolicitanteORT
                     ? new HashSet<int>(new InspeccionInformeDAO().ListarHallazgosFirmados(solicitudes.Select(s => s.CodigoSolicitud).ToArray())
+                        .Where(h => NoConformidad.EstaLiberadaAlRt(h.EstadoNoConformidad))
                         .Select(h => h.CodigoSolicitud))
                     : new HashSet<int>();
 
@@ -4793,6 +4794,7 @@ namespace CapaPresentacion.Controllers
         {
             var normalizado = (estado ?? string.Empty).Trim().ToUpperInvariant();
             return normalizado == "FIRMADA_COORDINADOR"
+                || normalizado == NoConformidad.FirmadaDcav
                 || normalizado == "EN_SUBSANACION"
                 || normalizado == "SUBSANACION_DEVUELTA";
         }
@@ -4946,9 +4948,7 @@ namespace CapaPresentacion.Controllers
                 .ListarPorSolicitud(codigoSolicitud)
                 .Where(nc => nc != null &&
                     string.Equals(nc.TipoRuta, "SIN_INSPECCION", StringComparison.OrdinalIgnoreCase) &&
-                    (string.Equals(nc.Estado, "FIRMADA_COORDINADOR", StringComparison.OrdinalIgnoreCase) ||
-                     string.Equals(nc.Estado, "EN_SUBSANACION", StringComparison.OrdinalIgnoreCase) ||
-                     string.Equals(nc.Estado, "SUBSANACION_DEVUELTA", StringComparison.OrdinalIgnoreCase)))
+                    EsEstadoNcHabilitadoParaCargaIndividual(nc.Estado))
                 .OrderByDescending(nc => nc.Version)
                 .ThenByDescending(nc => nc.CodigoNoConformidad)
                 .FirstOrDefault();
@@ -5435,14 +5435,14 @@ namespace CapaPresentacion.Controllers
             var permisosCargaRt = SidebarPermissionHelper.Resolve(
                 Session["Rol"] as string ?? string.Empty, Session["RolesRaw"] ?? Session["Roles"]);
             var puedeConsultarHallazgos = permisosCargaRt.EsSolicitanteORT
-                || permisosCargaRt.EsCoordinadorRol || permisosCargaRt.EsAdministrador;
+                || permisosCargaRt.EsCoordinadorRol || permisosCargaRt.EsAdministrador || permisosCargaRt.EsDcavRol;
             var hallazgosFirmados = puedeConsultarHallazgos
                 ? new InspeccionInformeDAO().ListarHallazgosFirmados(new[] { id })
                 : new List<HallazgoInspeccionFirmado>();
-            ViewBag.HallazgosInspeccionFirmados = hallazgosFirmados;
             var hallazgosFirmadosRt = permisosCargaRt.EsSolicitanteORT
-                ? hallazgosFirmados
+                ? hallazgosFirmados.Where(h => NoConformidad.EstaLiberadaAlRt(h.EstadoNoConformidad)).ToList()
                 : new List<HallazgoInspeccionFirmado>();
+            ViewBag.HallazgosInspeccionFirmados = permisosCargaRt.EsSolicitanteORT ? hallazgosFirmadosRt : hallazgosFirmados;
             if (!procesoCerradoOperativamente && permisosCargaRt.EsSolicitanteORT)
             {
                 var contextoCargaRt = CrearContextoAutorizacionAocr();
@@ -5470,7 +5470,7 @@ namespace CapaPresentacion.Controllers
             var inspeccionVinculada = inspeccionesSolicitud.OrderByDescending(i => i.CodigoInspeccion).FirstOrDefault();
             bool tieneNcFirmadaConInspeccion = hallazgosFirmadosRt.Any(h => !h.TieneNuevaInspeccion
                 && string.Equals(h.RutaNoConformidad, "CON_INSPECCION", StringComparison.OrdinalIgnoreCase)
-                && string.Equals(h.EstadoNoConformidad, "FIRMADA_COORDINADOR", StringComparison.OrdinalIgnoreCase));
+                && (h.EstadoNoConformidad == "FIRMADA_COORDINADOR" || h.EstadoNoConformidad == NoConformidad.FirmadaDcav));
             if (hallazgosFirmadosRt.Count == 0 && inspeccionVinculada != null && (inspeccionVinculada.Estado == "RESULTADO_NO_SATISFACTORIO" || inspeccionVinculada.Estado == "No Satisfactorio"))
             {
                 var ncDao = new CapaDatos.DAOs.NoConformidadDAO();
@@ -5479,7 +5479,7 @@ namespace CapaPresentacion.Controllers
                 if (informe != null)
                 {
                     var nc = ncDao.ObtenerUltimaPorInforme(informe.CodigoInforme);
-                    if (nc != null && nc.Estado == "FIRMADA_COORDINADOR" && nc.TipoRuta == "CON_INSPECCION")
+                    if (nc != null && (nc.Estado == "FIRMADA_COORDINADOR" || nc.Estado == NoConformidad.FirmadaDcav) && nc.TipoRuta == "CON_INSPECCION")
                     {
                         tieneNcFirmadaConInspeccion = true;
                     }

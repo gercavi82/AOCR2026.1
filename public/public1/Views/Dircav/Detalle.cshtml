@@ -7,7 +7,8 @@
     var estaciones = Model.Estaciones ?? new List<SolicitudEstacionInspeccion>();
     var tieneDesignacionFormal = ViewBag.TieneDesignacionFormal == true;
     var puedeAceptarDocumentacion = string.Equals(Model.Estado, AocrEstadosProceso.PendienteDircav, StringComparison.OrdinalIgnoreCase);
-    var puedeDesignarInspector = AocrEstadosProceso.PermiteDesignacionDircav(Model.Estado);
+    var puedeRelevarInspector = ViewBag.PuedeRelevarInspector == true;
+    var puedeDesignarInspector = AocrEstadosProceso.PermiteDesignacionDircav(Model.Estado) || puedeRelevarInspector;
     var devueltoACoordinacion = string.Equals(Model.Estado, AocrEstadosProceso.DevueltoCoordinador, StringComparison.OrdinalIgnoreCase);
     var faseDocumental = puedeAceptarDocumentacion || puedeDesignarInspector || devueltoACoordinacion;
 }
@@ -124,7 +125,9 @@
                 <div class="col-md-4">
                     <div class="p-3 border rounded h-100 bg-light">
                         <h6 class="fw-bold text-primary"><i class="fas fa-user-check me-1"></i>3. Designar Inspector</h6>
-                        <p class="small text-muted mb-2">Designa formalmente al Inspector responsable y apoyo (AC-05).</p>
+                        <p class="small text-muted mb-2">@(puedeRelevarInspector
+                            ? "El nuevo responsable asumirá la inspección cuando DIRCAV firme el oficio de relevo. Las LV guardadas se conservan."
+                            : "Designa formalmente al inspector responsable y al inspector de apoyo.")</p>
                         @if (puedeDesignarInspector)
                         {
                             using (Html.BeginForm("DesignarInspector", "Dircav", FormMethod.Post))
@@ -133,8 +136,8 @@
                                 @Html.Hidden("id", Model.CodigoSolicitud)
                                 <input type="hidden" name="volverAlDetalle" value="true" />
                                 <input type="text" name="inspectorCedula" class="form-control form-control-sm mb-1" placeholder="Cédula/Usuario Inspector Principal..." value="@Model.TecnicoResponsableCedula" required />
-                                <input type="text" name="inspectorApoyoCedula" class="form-control form-control-sm mb-1" placeholder="Cédula Inspector Apoyo (Opcional)..." value="@Model.InspectorApoyoCedula" />
-                                <input type="text" name="observacion" class="form-control form-control-sm mb-2" placeholder="Motivo o notas de designación..." />
+                                <input type="text" name="inspectorApoyoCedula" class="form-control form-control-sm mb-1" placeholder="Cédula Inspector Apoyo (Opcional)..." value="@(puedeRelevarInspector ? "" : Model.InspectorApoyoCedula)" />
+                                <input type="text" name="observacion" class="form-control form-control-sm mb-2" placeholder="Motivo o notas de designación..." @(puedeRelevarInspector ? "required" : null) />
                                 <button type="submit" class="btn btn-primary btn-sm w-100"><i class="fas fa-user-tag me-1"></i>@(tieneDesignacionFormal ? "Reasignar Inspector" : "Designar Inspector")</button>
                             }
                         }

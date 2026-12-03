@@ -19,7 +19,7 @@ namespace CapaDatos.DAOs
     SELECT DISTINCT ON (r.codigo_inspeccion, r.estacion_id)
         i.codigo_solicitud, r.codigo_inspeccion, r.codigo_informe, r.estacion_id,
         r.resultado, r.finalizado, r.firmado_inspector, r.ruta_documento_firmado,
-        r.estado_informe, r.no_conformidades
+        r.estado_informe, r.no_conformidades, r.observaciones
     FROM public.aocr_tbinforme_inspeccion r
     JOIN public.aocr_tbinspeccion i ON i.codigo_inspeccion = r.codigo_inspeccion
     WHERE i.codigo_solicitud = ANY(@solicitudes)
@@ -27,13 +27,14 @@ namespace CapaDatos.DAOs
 )
 SELECT r.codigo_solicitud, r.codigo_informe,
     COALESCE(NULLIF(TRIM(e.estacion_codigo), ''), e.estacion_nombre, '') AS estacion,
-    COALESCE(r.no_conformidades, '') AS hallazgos,
+    COALESCE(NULLIF(TRIM(r.no_conformidades), ''), NULLIF(TRIM(nc.detalle), ''),
+        NULLIF(TRIM(r.observaciones), ''), '') AS hallazgos,
     COALESCE(nc.estado, ''), COALESCE(nc.tipo_ruta, ''), COALESCE(nc.tiene_nueva_inspeccion, FALSE),
-    r.codigo_inspeccion, r.estacion_id
+    r.codigo_inspeccion, r.estacion_id, nc.codigo_no_conformidad
 FROM informes_vigentes r
 LEFT JOIN public.aocr_tbsolicitud_estacion e ON e.id = r.estacion_id AND e.solicitud_id = r.codigo_solicitud
 LEFT JOIN LATERAL (
-    SELECT n.estado, n.tipo_ruta, (to_jsonb(n)->>'codigo_inspeccion_nueva') IS NOT NULL
+    SELECT n.codigo_no_conformidad, n.estado, n.tipo_ruta, n.detalle, (to_jsonb(n)->>'codigo_inspeccion_nueva') IS NOT NULL
         OR (to_jsonb(n)->>'codigo_solicitud_nueva') IS NOT NULL AS tiene_nueva_inspeccion
     FROM public.aocr_tbnoconformidad n
     WHERE n.codigo_informe = r.codigo_informe AND n.codigo_solicitud = r.codigo_solicitud
@@ -67,7 +68,8 @@ ORDER BY r.codigo_informe;";
                             RutaNoConformidad = rd.GetString(5),
                             TieneNuevaInspeccion = rd.GetBoolean(6),
                             CodigoInspeccion = rd.GetInt32(7),
-                            EstacionId = rd.IsDBNull(8) ? (int?)null : rd.GetInt32(8)
+                            EstacionId = rd.IsDBNull(8) ? (int?)null : rd.GetInt32(8),
+                            CodigoNoConformidad = rd.IsDBNull(9) ? (int?)null : rd.GetInt32(9)
                         });
                     }
                 }

@@ -138,7 +138,7 @@ namespace CapaPresentacion.Controllers
 
             var tabsValidas = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
             {
-                "documentacion", "informes", "condiciones", "remision", "devueltos", "historial"
+                "documentacion", "informes", "no-conformidades", "condiciones", "remision", "devueltos", "historial"
             };
             if (!tabsValidas.Contains(activeTab))
             {
@@ -171,6 +171,24 @@ namespace CapaPresentacion.Controllers
             {
                 ViewBag.InformesDisponibles = _bandejaService.ObtenerExpedientesConInformesDisponibles()
                     ?? new List<SolicitudAOCR>();
+            }
+            else if (activeTab == "no-conformidades")
+            {
+                var ids = new NoConformidadDAO().ObtenerSolicitudesPendientesFirmaDcav();
+                ViewBag.NoConformidadesPendientes = new InspeccionInformeDAO().ListarHallazgosFirmados(ids)
+                    .Where(h => h.EstadoNoConformidad == NoConformidad.PendienteFirmaDcav)
+                    .GroupBy(h => h.CodigoSolicitud)
+                    .SelectMany(grupo =>
+                    {
+                        var solicitud = _solicitudDao.ObtenerPorId(grupo.Key);
+                        return grupo.Select(h => new CapaPresentacion.Models.DashboardInspeccionNcItemViewModel
+                        {
+                            NumeroSolicitud = solicitud?.NumeroSolicitud ?? grupo.Key.ToString(),
+                            Compania = solicitud?.RazonSocial ?? solicitud?.NombreOperador,
+                            TipoNc = h.Estacion,
+                            UrlAccion = Url.Action("Detalle", "SolicitudAOCR", new { id = grupo.Key }) + "#hallazgos-inspeccion"
+                        });
+                    }).ToList();
             }
             else if (activeTab == "condiciones")
             {
@@ -217,7 +235,11 @@ namespace CapaPresentacion.Controllers
                 id, solicitud, _inspeccionDao.ListarPorSolicitud(id));
             ViewBag.EstacionesSolicitud = solicitud.Estaciones;
             var contextoRemision = _finalWorkflowService.ObtenerContextoRemisionDircav(id);
-            ViewBag.TieneDesignacionFormal = new AocrDesignacionDAO().ObtenerDesignacionVigente(id) != null;
+            var designaciones = new AocrDesignacionDAO();
+            ViewBag.TieneDesignacionFormal = designaciones.ObtenerDesignacionVigente(id) != null;
+            ViewBag.PuedeRelevarInspector = EsDircavAutorizado()
+                && AocrEstadosProceso.PermiteRelevoInspector(solicitud.Estado)
+                && designaciones.PuedeRelevarInspector(id);
             var documentos = new AocrDocumentoGeneradoDAO();
             var condiciones = documentos.ObtenerUltimoPorSolicitudTipo(id, "CONDICIONES_LIMITACIONES");
             var aocr = contextoRemision != null ? documentos.ObtenerUltimoPorSolicitudTipo(id, "RECONOCIMIENTO") : null;

@@ -49,6 +49,91 @@ namespace CapaDatos.DAOs
             } }
         }
 
+        public bool RemitirNoConformidadDcav(NoConformidad nc, int usuarioId, string rol, string baseUrl)
+        {
+            if (!AocrRolesInstitucionales.EsCoordinador(rol) || usuarioId <= 0)
+                throw new UnauthorizedAccessException();
+            return AvanzarNoConformidad(nc, usuarioId, rol, baseUrl, null, null);
+        }
+
+        public bool FirmarNoConformidadDcav(NoConformidad nc, int usuarioId, string rol, string baseUrl, string ruta, string hash)
+        {
+            if (!AocrRolesInstitucionales.EsDircav(rol) || usuarioId <= 0)
+                throw new UnauthorizedAccessException();
+            if (string.IsNullOrWhiteSpace(ruta) || string.IsNullOrWhiteSpace(hash))
+                throw new ArgumentException("La firma de la no conformidad requiere PDF y hash.");
+            return AvanzarNoConformidad(nc, usuarioId, rol, baseUrl, ruta, hash);
+        }
+
+        private bool AvanzarNoConformidad(NoConformidad nc, int usuarioId, string rol, string baseUrl, string rutaFirmada, string hash)
+        {
+            var firma = rutaFirmada != null;
+            var anterior = firma ? NoConformidad.PendienteFirmaDcav : "FIRMADA_INSPECTOR";
+            var nuevo = firma ? NoConformidad.FirmadaDcav : NoConformidad.PendienteFirmaDcav;
+            using (var cn = new NpgsqlConnection(_cs))
+            {
+                cn.Open();
+                using (var tx = cn.BeginTransaction())
+                {
+                    EnsureSchema(cn, tx);
+                    LockSolicitud(cn, tx, nc.CodigoSolicitud);
+                    var sql = @"UPDATE public.aocr_tbnoconformidad n SET estado=@nuevo, updated_at=NOW()"
+                        + (firma ? @", ruta_pdf_firmado_dcav=@ruta, fecha_firma_dcav=NOW(), usuario_firma_dcav=@usuario,
+                            fecha_notificacion_rt=NOW(), hash_documento=@hash" : "") + @"
+WHERE n.codigo_no_conformidad=@id AND n.codigo_solicitud=@solicitud AND n.estado=@anterior
+AND NULLIF(TRIM(n.ruta_pdf_firmado_inspector), '') IS NOT NULL
+AND n.codigo_no_conformidad = (SELECT v.codigo_no_conformidad FROM public.aocr_tbnoconformidad v
+    WHERE v.codigo_informe=n.codigo_informe ORDER BY v.version DESC,v.codigo_no_conformidad DESC LIMIT 1)
+AND EXISTS (SELECT 1 FROM public.aocr_tbinforme_inspeccion f
+    JOIN public.aocr_tbinspeccion i ON i.codigo_inspeccion=f.codigo_inspeccion
+    WHERE f.codigo_informe=n.codigo_informe AND f.codigo_inspeccion=n.codigo_inspeccion AND i.codigo_solicitud=n.codigo_solicitud
+    AND f.finalizado AND f.firmado_inspector AND UPPER(TRIM(f.resultado))='INSATISFACTORIO'
+    AND UPPER(COALESCE(f.estado_informe,'')) NOT LIKE '%DEVUELT%'
+    AND UPPER(COALESCE(f.estado_informe,'')) NOT LIKE '%RECHAZ%'
+    AND f.codigo_informe=(SELECT x.codigo_informe FROM public.aocr_tbinforme_inspeccion x
+        WHERE x.codigo_inspeccion=f.codigo_inspeccion AND x.estacion_id IS NOT DISTINCT FROM f.estacion_id
+        ORDER BY x.version DESC,x.codigo_informe DESC LIMIT 1));";
+                    using (var cmd = new NpgsqlCommand(sql, cn, tx))
+                    {
+                        cmd.Parameters.AddWithValue("@id", nc.CodigoNoConformidad);
+                        cmd.Parameters.AddWithValue("@solicitud", nc.CodigoSolicitud);
+                        cmd.Parameters.AddWithValue("@anterior", anterior);
+                        cmd.Parameters.AddWithValue("@nuevo", nuevo);
+                        if (firma)
+                        {
+                            cmd.Parameters.AddWithValue("@ruta", rutaFirmada);
+                            cmd.Parameters.AddWithValue("@usuario", usuarioId);
+                            cmd.Parameters.AddWithValue("@hash", hash);
+                        }
+                        if (cmd.ExecuteNonQuery() != 1) return false;
+                    }
+
+                    var evento = firma ? "NC_FIRMADA_DCAV" : "NC_REMITIDA_DCAV";
+                    var key = evento + ":" + nc.CodigoNoConformidad;
+                    var mensaje = firma
+                        ? "DCAV firmó la no conformidad de la inspección insatisfactoria. Consulte el documento firmado en el expediente."
+                        : "Coordinación remitió una no conformidad de inspección para firma de DCAV.";
+                    using (var cmd = new NpgsqlCommand(@"SELECT COALESCE(NULLIF(TRIM(razon_social),''),NULLIF(TRIM(nombre_operador),''))
+FROM public.aocr_tbsolicitud WHERE codigo_solicitud=@solicitud;", cn, tx))
+                    {
+                        cmd.Parameters.AddWithValue("@solicitud", nc.CodigoSolicitud);
+                        var compania = Convert.ToString(cmd.ExecuteScalar());
+                        if (!string.IsNullOrWhiteSpace(compania)) mensaje += " Compañía aérea: " + compania + ".";
+                    }
+                    RegistrarEvento(cn, tx, key, evento, nc.CodigoSolicitud, nc.CodigoInspeccion, usuarioId, rol, anterior, nuevo, mensaje);
+                    if (firma)
+                        NotificarAvanceRt(cn, tx, nc.CodigoSolicitud, key, mensaje, "AOCR - No conformidad firmada por DCAV", baseUrl);
+                    else
+                        foreach (var destinatario in ResolverDestinatarios(cn, tx, AocrRolesInstitucionales.DcavSqlTokens))
+                            EncolarAviso(cn, tx, destinatario, nc.CodigoSolicitud, key, mensaje,
+                                "/SolicitudAOCR/Detalle/" + nc.CodigoSolicitud + "#hallazgos-inspeccion", baseUrl, "AOCR - No conformidad pendiente de firma DCAV");
+
+                    tx.Commit();
+                    return true;
+                }
+            }
+        }
+
         public DocumentosFinalesResultado RevisarPaqueteCoordinador(int solicitudId, int inspeccionId, int usuarioId, string rol, long versionEsperada, bool devolver, string observacion, string baseUrl)
         {
             if (!AocrRolesInstitucionales.EsCoordinador(rol) || usuarioId<=0) throw new UnauthorizedAccessException("Solo el Coordinador activo puede revisar el paquete.");

@@ -2884,6 +2884,7 @@
                                     || (ViewBag.PuedeEditarLvEstacionComoApoyo as bool? ?? false)),
                                 PuedeFinalizar = (ViewBag.PuedeOperarLvEstacion as bool? ?? false) && puedeAbrirLvEae,
                                 PuedeFirmar = (ViewBag.PuedeOperarLvEstacion as bool? ?? false) && puedeAbrirLvEae && listaVerificacionOperacionalEae != null && listaVerificacionOperacionalEae.Finalizado && !listaVerificacionFirmada,
+                                NombreResponsableFirma = ViewBag.InspectorAsignadoNombre as string,
                                 EstaFirmada = listaVerificacionFirmada,
                                 UrlVisualizacion = tieneListaVerificacionVisualizable ? listaVerificacionOperacionalEaeUrl : string.Empty,
                                 UrlDescarga = tieneListaVerificacionVisualizable ? listaVerificacionOperacionalEaeDescargaUrl : string.Empty,

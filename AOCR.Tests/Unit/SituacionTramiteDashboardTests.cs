@@ -51,16 +51,22 @@ namespace AOCR.Tests.Unit
         }
 
         [DataTestMethod]
-        [DataRow(null, null, false, "RT", "Inspección insatisfactoria")]
+        [DataRow(null, null, false, "INSPECTOR", "Inspección insatisfactoria")]
+        [DataRow("GENERADA", "SIN_INSPECCION", false, "INSPECTOR", "Inspección insatisfactoria")]
+        [DataRow("FIRMADA_INSPECTOR", "SIN_INSPECCION", false, "COORDINADOR", "No conformidad pendiente de revisión")]
+        [DataRow("FIRMADA_INSPECTOR", "CON_INSPECCION", false, "COORDINADOR", "No conformidad pendiente de revisión")]
+        [DataRow("PENDIENTE_FIRMA_DCAV", "CON_INSPECCION", false, "DCAV", "No conformidad pendiente de firma")]
+        [DataRow("FIRMADA_DCAV", "SIN_INSPECCION", false, "RT", "Pendiente de subsanación")]
+        [DataRow("FIRMADA_DCAV", "CON_INSPECCION", false, "RT", "Pendiente de solicitar nueva inspección")]
         [DataRow("FIRMADA_COORDINADOR", "SIN_INSPECCION", false, "RT", "Pendiente de subsanación")]
         [DataRow("SUBSANACION_DEVUELTA", "SIN_INSPECCION", false, "RT", "Pendiente de subsanación")]
         [DataRow("FIRMADA_COORDINADOR", "CON_INSPECCION", false, "RT", "Pendiente de solicitar nueva inspección")]
         [DataRow("FIRMADA_COORDINADOR", "CON_INSPECCION", true, "INSPECTOR", "Inspecciones")]
         [DataRow("SUBSANADA_RT", "SIN_INSPECCION", false, "INSPECTOR", "Inspecciones")]
-        public void HallazgoFirmado_MuestraLaGestionPendienteParaElRt(string estadoNc, string ruta, bool nuevaInspeccion,
+        public void HallazgoFirmado_DistingueFirmaInspectorRevisionCoordinacionYSubsanacionRt(string estadoNc, string ruta, bool nuevaInspeccion,
             string responsable, string situacionEsperada)
         {
-            var situacion = SituacionTramiteDashboardHelper.ResolverHallazgoParaRt(new[]
+            var situacion = SituacionTramiteDashboardHelper.ResolverSituacionHallazgos(new[]
             {
                 new CapaModelo.HallazgoInspeccionFirmado
                 {
@@ -71,6 +77,16 @@ namespace AOCR.Tests.Unit
                 AocrEstadosProceso.InformeTecnicoFirmadoInspector, situacion);
             Assert.AreEqual(responsable, resultado.Responsable);
             StringAssert.StartsWith(resultado.Situacion, situacionEsperada);
+        }
+
+        [DataTestMethod]
+        [DataRow("FIRMADA_INSPECTOR", false)]
+        [DataRow("PENDIENTE_FIRMA_DCAV", false)]
+        [DataRow("FIRMADA_DCAV", true)]
+        [DataRow("FIRMADA_COORDINADOR", true)]
+        public void NoConformidad_ElRtSoloRecibeLaDecisionFirmada(string estado, bool liberada)
+        {
+            Assert.AreEqual(liberada, CapaModelo.NoConformidad.EstaLiberadaAlRt(estado));
         }
 
         [TestMethod]

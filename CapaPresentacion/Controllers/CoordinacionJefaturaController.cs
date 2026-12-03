@@ -175,7 +175,26 @@ namespace CapaPresentacion.Controllers
                         ? "Revisar informe"
                         : "Abrir detalle"
                 }).ToList(),
-                ObservacionesNc = noConformidades.Select(x => new DashboardInspeccionNcItemViewModel
+                ObservacionesNc = gestionIntegral.SelectMany(expediente => expediente.HallazgosFirmados.Select(hallazgo =>
+                {
+                    var situacion = SituacionTramiteDashboardHelper.ResolverSituacionHallazgos(new[] { hallazgo });
+                    var pendienteCoordinacion = SituacionTramiteDashboardHelper.NoConformidadPendienteCoordinacion(hallazgo);
+                    return new DashboardInspeccionNcItemViewModel
+                    {
+                        CodigoInspeccion = hallazgo.CodigoInspeccion,
+                        CodigoSolicitud = expediente.CodigoSolicitud,
+                        NumeroSolicitud = expediente.NumeroSolicitud,
+                        Compania = expediente.Compania,
+                        TipoNc = "Insatisfactorio" + (string.IsNullOrWhiteSpace(hallazgo.Estacion) ? "" : " · " + hallazgo.Estacion),
+                        Estado = situacion?.Situacion ?? "Informe insatisfactorio firmado",
+                        Responsable = situacion?.Responsable == "COORDINADOR" ? "Coordinación"
+                            : situacion?.Responsable == "DCAV" ? "DCAV"
+                            : situacion?.Responsable == "RT" ? "Representante Técnico"
+                            : situacion?.Responsable == "INSPECTOR" ? expediente.Inspector : expediente.UsuarioActual,
+                        UrlAccion = pendienteCoordinacion ? UrlRevisionNoConformidad(urlHelper, hallazgo) : expediente.UrlDetalle + "#hallazgos-inspeccion",
+                        TextoAccion = pendienteCoordinacion ? "Revisar no conformidad" : "Ver hallazgos"
+                    };
+                })).Concat(noConformidades.Select(x => new DashboardInspeccionNcItemViewModel
                 {
                     CodigoInspeccion = x.CodigoInspeccion,
                     CodigoSolicitud = x.CodigoSolicitud,
@@ -186,8 +205,9 @@ namespace CapaPresentacion.Controllers
                     Estado = x.Estado,
                     Responsable = x.Responsable,
                     Fecha = x.Fecha,
-                    UrlAccion = urlHelper.Action("Detalle", "Inspeccion", new { id = x.CodigoInspeccion })
-                }).ToList()
+                    UrlAccion = urlHelper.Action("Detalle", "Inspeccion", new { id = x.CodigoInspeccion }),
+                    TextoAccion = "Ver detalle"
+                })).ToList()
             };
 
             return View("~/Views/CoordinacionJefatura/DashboardInspeccion.cshtml", model);
@@ -316,12 +336,13 @@ namespace CapaPresentacion.Controllers
                         solicitudDashboard != null ? solicitudDashboard.CodigoTecnico.GetValueOrDefault() : 0);
                 var hallazgosFirmados = hallazgosPorSolicitud[codigoSolicitud];
                 var puedeVerHallazgosEnExpediente = puedeGestionarAsignacion && hallazgosFirmados.Any();
-                var situacionHallazgoRt = SituacionTramiteDashboardHelper.ResolverHallazgoParaRt(hallazgosFirmados);
+                var situacionHallazgo = SituacionTramiteDashboardHelper.ResolverSituacionHallazgos(hallazgosFirmados);
                 var situacion = SituacionTramiteDashboardHelper.Resolver(solicitudDashboard?.Estado,
                     tieneInspector, inspeccionHabilitada, revisionDocumental.DocumentosObservadosDevueltos > 0,
                     revisionCoord?.Estado, revisionDocumental.ResponsableActual,
-                    estadosActivos.TryGetValue(codigoSolicitud, out var estadoActivo) ? estadoActivo : null, situacionHallazgoRt);
-                var hallazgoEnBandejaRt = situacionHallazgoRt != null && situacion.Situacion == situacionHallazgoRt;
+                    estadosActivos.TryGetValue(codigoSolicitud, out var estadoActivo) ? estadoActivo : null, situacionHallazgo);
+                var hallazgoActivo = ReferenceEquals(situacion, situacionHallazgo);
+                var pendienteNcCoordinacion = hallazgoActivo && situacion.Responsable == "COORDINADOR";
                 var inspectorPrincipal = solicitudDashboard?.CodigoTecnico ?? 0;
                 var usuarioInspeccion = situacion.Etapa == 4 && inspeccion != null
                     && usuariosLv.TryGetValue(inspeccion.CodigoInspeccion, out var usuarioLv) ? usuarioLv : inspectorPrincipal;
@@ -336,14 +357,14 @@ namespace CapaPresentacion.Controllers
                     : situacion.Responsable == "FINANCIERO" ? "Financiero — bandeja del equipo" : "Finalizado — sin actuación pendiente";
                 var pendienteRevisionFinal = situacion.PendienteRevisionFinalCoordinacion;
                 var enRevisionDocumental = situacion.Etapa == 3 && situacion.Responsable != "RT";
-                var enRevision = pendienteRevisionFinal || enRevisionDocumental;
-                var listoParaFirma = !hallazgoEnBandejaRt && !enRevision && documento != null &&
+                var enRevision = pendienteRevisionFinal || enRevisionDocumental || pendienteNcCoordinacion;
+                var listoParaFirma = !hallazgoActivo && !enRevision && documento != null &&
                     ((firmaInspector && !firmaDirdac)
                     || (!firmaInspector && string.Equals(estadoInspeccion, "FINALIZADA", StringComparison.OrdinalIgnoreCase)));
                 var etapaActual = enRevision ? "VERIFICACION"
                     : DeterminarEtapaActual(estadoDocumental, estadoInspeccion, tieneInspector, firmaInspector, firmaDirdac, listoParaFirma);
                 if (situacion.Etapa == 4) etapaActual = "INSPECCION";
-                var estadoGeneral = hallazgoEnBandejaRt ? "OBSERVADO" : enRevision ? "EN_VERIFICACION"
+                var estadoGeneral = enRevision ? "EN_VERIFICACION" : hallazgoActivo ? "OBSERVADO"
                     : DeterminarEstadoGeneral(estadoDocumental, estadoInspeccion, firmaDirdac, listoParaFirma, etapaActual);
                 var fecha = MaxDate(
                     documento != null ? documento.FechaUltimaActualizacion : null,
@@ -377,7 +398,13 @@ namespace CapaPresentacion.Controllers
                 var textoAccionPrincipal = "Ver";
                 var urlAccionPrincipal = urlDetalle;
 
-                if (pendienteRevisionFinal || (enRevisionDocumental && situacion.Responsable == "DCAV"))
+                if (pendienteNcCoordinacion && puedeGestionarAsignacion)
+                {
+                    var pendiente = hallazgosFirmados.First(SituacionTramiteDashboardHelper.NoConformidadPendienteCoordinacion);
+                    textoAccionPrincipal = "Revisar no conformidad";
+                    urlAccionPrincipal = UrlRevisionNoConformidad(urlHelper, pendiente);
+                }
+                else if (pendienteRevisionFinal || (enRevisionDocumental && situacion.Responsable == "DCAV"))
                 {
                     textoAccionPrincipal = "Ver expediente";
                 }
@@ -429,11 +456,11 @@ namespace CapaPresentacion.Controllers
                     urlAccionPrincipal = urlVerDocumento;
                 }
 
-                var columnaKanban = hallazgoEnBandejaRt ? "OBSERVADOS" : enRevision ? "EN_REVISION"
+                var columnaKanban = enRevision ? "EN_REVISION" : hallazgoActivo ? "OBSERVADOS"
                     : DeterminarColumnaKanban(estadoDocumental, estadoInspeccion, estadoGeneral, etapaActual, listoParaFirma);
                 var colorKanban = DeterminarColorKanban(columnaKanban);
                 var resumenKanban = pendienteRevisionFinal ? "Coordinación debe revisar el expediente para continuar."
-                    : hallazgoEnBandejaRt || enRevisionDocumental ? situacion.Situacion
+                    : hallazgoActivo || enRevisionDocumental ? situacion.Situacion
                     : ConstruirResumenKanban(estadoDocumental, estadoInspeccion, listoParaFirma, firmaInspector, firmaDirdac);
                 var esUrgente = !enRevision && (string.Equals(columnaKanban, "OBSERVADOS", StringComparison.OrdinalIgnoreCase)
                     || string.Equals(estadoDocumental, "OBSERVADO", StringComparison.OrdinalIgnoreCase)
@@ -452,7 +479,7 @@ namespace CapaPresentacion.Controllers
                     EstadoGeneral = estadoGeneral,
                     EstadoDocumental = estadoDocumental,
                     EstadoInspeccion = estadoInspeccion,
-                    TieneHallazgosFirmados = puedeVerHallazgosEnExpediente,
+                    HallazgosFirmados = puedeVerHallazgosEnExpediente ? hallazgosFirmados.ToList() : new List<HallazgoInspeccionFirmado>(),
                     Inspector = inspector,
                     SituacionTramite = situacion.Situacion,
                     UsuarioActual = usuarioActual,
@@ -604,6 +631,12 @@ namespace CapaPresentacion.Controllers
                 .Select(x => x.Value)
                 .DefaultIfEmpty()
                 .Max();
+        }
+
+        private static string UrlRevisionNoConformidad(UrlHelper urlHelper, HallazgoInspeccionFirmado hallazgo)
+        {
+            return urlHelper.Action("Detalle", "SolicitudAOCR", new { id = hallazgo.CodigoSolicitud })
+                + "#hallazgo-" + hallazgo.CodigoInforme;
         }
 
         private static string FirstNonEmpty(params string[] values)

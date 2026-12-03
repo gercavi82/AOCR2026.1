@@ -121,6 +121,39 @@ namespace AOCR.Tests.Unit
             }
         }
 
+        [TestMethod]
+        public void FirmaNc_DcavPreservaLaFirmaCriptograficaDelInspector()
+        {
+            byte[] pdf;
+            using (var salida = new MemoryStream())
+            {
+                using (var documento = new Document())
+                {
+                    var writer = PdfWriter.GetInstance(documento, salida);
+                    writer.CloseStream = false;
+                    documento.Open();
+                    documento.Add(new Paragraph("No conformidad de prueba"));
+                }
+                pdf = salida.ToArray();
+            }
+
+            const string clave = "Prueba-NC-2026";
+            var servicio = new FirmaDigitalService();
+            var inspector = servicio.FirmarPdf(pdf, GenerarCertificadoP12(clave), clave,
+                "Inspector de prueba", "No conformidad", "DGAC", "NC_INSPECTOR");
+            Assert.IsTrue(inspector.Exitoso, inspector.Mensaje);
+            var dcav = servicio.FirmarPdf(inspector.PdfFirmado, GenerarCertificadoP12(clave), clave,
+                "DCAV de prueba", "Firma institucional", "DGAC", "NC_DCAV");
+            Assert.IsTrue(dcav.Exitoso, dcav.Mensaje);
+            using (var reader = new PdfReader(dcav.PdfFirmado))
+            {
+                var firmas = reader.AcroFields;
+                CollectionAssert.AreEqual(new[] { "FirmaDigital_NC_INSPECTOR", "FirmaDigital_NC_DCAV" }, firmas.GetSignatureNames().ToArray());
+                Assert.IsTrue(firmas.VerifySignature("FirmaDigital_NC_INSPECTOR").Verify());
+                Assert.IsTrue(firmas.VerifySignature("FirmaDigital_NC_DCAV").Verify());
+            }
+        }
+
         private DesignacionPdfViewModel CrearVmBase(int solicitudId = 500)
         {
             var vm = new DesignacionPdfViewModel

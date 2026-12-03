@@ -80,7 +80,8 @@ namespace CapaPresentacion.Models
         public string EstadoGeneral { get; set; }
         public string EstadoDocumental { get; set; }
         public string EstadoInspeccion { get; set; }
-        public bool TieneHallazgosFirmados { get; set; }
+        public bool TieneHallazgosFirmados => HallazgosFirmados.Count > 0;
+        public IList<CapaModelo.HallazgoInspeccionFirmado> HallazgosFirmados { get; set; } = new List<CapaModelo.HallazgoInspeccionFirmado>();
         public string Inspector { get; set; }
         public string EtapaActual { get; set; }
         public string EtapaMostrar { get; set; }
@@ -161,5 +162,6 @@ namespace CapaPresentacion.Models
         public string Responsable { get; set; }
         public DateTime? Fecha { get; set; }
         public string UrlAccion { get; set; }
+        public string TextoAccion { get; set; }
     }
 }

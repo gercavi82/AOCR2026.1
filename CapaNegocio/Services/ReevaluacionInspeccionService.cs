@@ -32,7 +32,7 @@ FROM public.aocr_tbinspeccion i
 JOIN public.aocr_tbnoconformidad nc ON nc.codigo_no_conformidad=@nc
 WHERE i.codigo_inspeccion=@inspeccion
   AND UPPER(COALESCE(i.estado,''))='EN_INSPECCION'
-  AND UPPER(COALESCE(nc.estado,'')) IN ('SUBSANACION_ACEPTADA','APROBADA_COORDINADOR','FIRMADA_COORDINADOR','NOTIFICADA_RT')
+  AND UPPER(COALESCE(nc.estado,'')) IN ('SUBSANACION_ACEPTADA','APROBADA_COORDINADOR','FIRMADA_COORDINADOR','FIRMADA_DCAV','NOTIFICADA_RT')
   AND (nc.codigo_inspeccion=@inspeccion OR nc.codigo_inspeccion_nueva=@inspeccion);";
                         using (var validar = new NpgsqlCommand(validarSql, cn, tx))
                         {
@@ -128,7 +128,7 @@ WHERE i.codigo_informe=@informe AND i.codigo_inspeccion=@inspeccion AND i.finali
  AND i.firmado_inspector AND UPPER(COALESCE(i.resultado,''))='SATISFACTORIO'
  AND NULLIF(i.hash_documento,'') IS NOT NULL AND nc.fecha_cierre IS NULL
  AND (nc.codigo_inspeccion=@inspeccion OR nc.codigo_inspeccion_nueva=@inspeccion)
- AND UPPER(COALESCE(nc.estado,'')) IN ('SUBSANACION_ACEPTADA','APROBADA_COORDINADOR','FIRMADA_COORDINADOR','NOTIFICADA_RT');";
+ AND UPPER(COALESCE(nc.estado,'')) IN ('SUBSANACION_ACEPTADA','APROBADA_COORDINADOR','FIRMADA_COORDINADOR','FIRMADA_DCAV','NOTIFICADA_RT');";
                 using (var cmd = new NpgsqlCommand(sql, cn))
                 {
                     cmd.Parameters.AddWithValue("@informe", codigoInforme);

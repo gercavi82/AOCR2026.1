@@ -31,6 +31,12 @@ namespace CapaDatos.Constants
 
         // 2. Etapa de Inspección y LV
         public const string InspeccionEnEjecucion = "INSPECCION_EN_EJECUCION";
+
+        public static bool PermiteRelevoInspector(string estado)
+        {
+            return string.Equals(estado, DesignacionFirmadaDircav, System.StringComparison.OrdinalIgnoreCase)
+                || string.Equals(estado, InspeccionEnEjecucion, System.StringComparison.OrdinalIgnoreCase);
+        }
         public const string LvFirmadaInspector = "LV_FIRMADA_INSPECTOR";
         public const string PendienteInformeInspector = "PENDIENTE_INFORME_INSPECTOR";
         public const string InformeTecnicoFirmadoInspector = "INFORME_TECNICO_FIRMADO_INSPECTOR";

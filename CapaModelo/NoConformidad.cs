@@ -4,6 +4,27 @@ namespace CapaModelo
 {
     public class NoConformidad
     {
+        public const string PendienteFirmaDcav = "PENDIENTE_FIRMA_DCAV";
+        public const string FirmadaDcav = "FIRMADA_DCAV";
+
+        public static bool EstaLiberadaAlRt(string estado)
+        {
+            switch ((estado ?? string.Empty).Trim().ToUpperInvariant())
+            {
+                case FirmadaDcav:
+                case "FIRMADA_COORDINADOR":
+                case "NOTIFICADA_RT":
+                case "EN_SUBSANACION":
+                case "SUBSANADA_RT":
+                case "SUBSANACION_DEVUELTA":
+                case "EN_REVISION_INSPECTOR":
+                case "SUBSANACION_ACEPTADA":
+                case "CERRADA":
+                    return true;
+                default:
+                    return false;
+            }
+        }
         public int CodigoNoConformidad { get; set; }
         public int CodigoInspeccion { get; set; }
         public int CodigoInforme { get; set; }
@@ -44,6 +65,7 @@ namespace CapaModelo
         public string RutaPdf { get; set; }
         public string RutaPdfFirmadoInspector { get; set; }
         public string RutaPdfFirmadoCoordinador { get; set; }
+        public string RutaPdfFirmadoDcav { get; set; }
         public string RutaPdfSubsanacionRt { get; set; }
         public string HashDocumento { get; set; }
         

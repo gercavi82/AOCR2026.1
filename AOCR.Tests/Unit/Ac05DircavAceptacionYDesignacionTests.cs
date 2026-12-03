@@ -140,6 +140,17 @@ namespace AOCR.Tests.Unit
             Assert.AreEqual(permitido, AocrEstadosProceso.PermiteDesignacionDircav(estado));
         }
 
+        [DataTestMethod]
+        [DataRow(AocrEstadosProceso.DesignacionFirmadaDircav, true)]
+        [DataRow(AocrEstadosProceso.InspeccionEnEjecucion, true)]
+        [DataRow(AocrEstadosProceso.PendienteDircav, false)]
+        [DataRow(AocrEstadosProceso.InformeTecnicoFirmadoInspector, false)]
+        [DataRow(AocrEstadosProceso.DocumentosFinalesPorGenerar, false)]
+        public void RelevoDircav_SeLimitaALaFaseDeInspeccion(string estado, bool permitido)
+        {
+            Assert.AreEqual(permitido, AocrEstadosProceso.PermiteRelevoInspector(estado));
+        }
+
         [TestMethod]
         public void Test06_DocumentacionIncompletaNoPuedeAceptarse()
         {

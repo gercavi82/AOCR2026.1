@@ -181,49 +181,20 @@ else if ((puedeRevisarCoordinador || esCoordinador) && informeTecnico != null)
 
             @if (ncPendienteCoordinador)
             {
-                <p class="hint">El inspector firmó la No Conformidad. Puede aprobarla con su firma o devolverla para corrección.</p>
+                <p class="hint">El inspector firmó la no conformidad. Puede enviarla a DCAV para firma o devolverla al inspector.</p>
 
                 <div id="ncDecisionBtns" class="it-btn-row">
-                    <button type="button" class="it-btn success" onclick="itNcMostrar('ncFormAprob')">
-                        <i class="fas fa-signature"></i> Aprobar y Firmar NC
-                    </button>
+                    @using (Html.BeginForm("RemitirNcDcav", "Inspeccion", FormMethod.Post))
+                    {
+                        @Html.AntiForgeryToken()
+                        @Html.Hidden("codigoNoConformidad", nc.CodigoNoConformidad)
+                        <button type="submit" class="it-btn success">
+                        <i class="fas fa-paper-plane"></i> Enviar a DCAV para firma
+                        </button>
+                    }
                     <button type="button" class="it-btn warn" onclick="itNcMostrar('ncFormDevol')">
                         <i class="fas fa-undo"></i> Devolver NC al Inspector
                     </button>
-                </div>
-
-                <div id="ncFormAprob" style="display:none; margin-top: 14px;">
-                    @using (Html.BeginForm("CoordinadorAprobarNc", "Inspeccion", FormMethod.Post, new { enctype = "multipart/form-data" }))
-                    {
-                        @Html.AntiForgeryToken()
-                        <input type="hidden" name="id" value="@codigoInspeccion" />
-                        <input type="hidden" name="estacionId" value="@informeTecnico.EstacionId" />
-                        <input type="hidden" name="codigoInforme" value="@informeTecnico.CodigoInforme" />
-                        <div class="it-alert success" style="margin-bottom: 10px;">
-                            <i class="fas fa-info-circle"></i>
-                            <div>Cargue su certificado para aprobar y firmar la No Conformidad.</div>
-                        </div>
-                        
-                        <div class="it-field">
-                            <label for="fileCertNcCoord">Certificado digital (.p12 / .pfx)</label>
-                            <input type="file" name="CertificadoCoordinador" id="fileCertNcCoord"
-                                   class="it-input" accept=".p12,.pfx" required="required" />
-                        </div>
-
-                        <div class="it-field">
-                            <label for="pwdCertNcCoord">Contraseña del certificado</label>
-                            <input type="password" name="passwordCertificado" id="pwdCertNcCoord"
-                                   class="it-input" autocomplete="off" required="required" placeholder="•••••••••••" />
-                            <button type="button" class="it-toggle" onclick="itTogglePwd('pwdCertNcCoord', this)" title="Mostrar / ocultar">
-                                <i class="far fa-eye"></i>
-                            </button>
-                        </div>
-
-                        <div class="it-btn-row">
-                            <button type="submit" class="it-btn success"><i class="fas fa-check"></i> Firmar y Aprobar</button>
-                            <button type="button" class="it-btn ghost" onclick="itNcCancelar()">Cancelar</button>
-                        </div>
-                    }
                 </div>
 
                 <div id="ncFormDevol" style="display:none; margin-top: 14px;">
@@ -248,11 +219,9 @@ else if ((puedeRevisarCoordinador || esCoordinador) && informeTecnico != null)
                 <script>
                     function itNcMostrar(id) {
                         document.getElementById('ncDecisionBtns').style.display = 'none';
-                        document.getElementById('ncFormAprob').style.display = id === 'ncFormAprob' ? 'block' : 'none';
                         document.getElementById('ncFormDevol').style.display = id === 'ncFormDevol' ? 'block' : 'none';
                     }
                     function itNcCancelar() {
-                        document.getElementById('ncFormAprob').style.display = 'none';
                         document.getElementById('ncFormDevol').style.display = 'none';
                         document.getElementById('ncDecisionBtns').style.display = 'flex';
                     }

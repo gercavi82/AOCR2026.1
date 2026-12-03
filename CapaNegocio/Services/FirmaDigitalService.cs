@@ -253,6 +253,11 @@ namespace CapaNegocio.Services
                 return new Rectangle(298f, 52f, 528f, 142f);
             }
 
+            if (rol == "NC_DCAV")
+            {
+                return new Rectangle(300f, 30f, 565f, 135f);
+            }
+
             // Reconocimiento / Condiciones — tercera columna
             if (rol == "AOCR_FIRMANTE")
             {
@@ -370,6 +375,8 @@ namespace CapaNegocio.Services
         private static string ObtenerRolQr(string rolFirmante)
         {
             var rol = (rolFirmante ?? string.Empty).Trim().ToUpperInvariant();
+            if (rol == "NC_DCAV") return "DCAV";
+            if (rol == "NC_INSPECTOR") return "INSPECTOR";
             if (rol == "INFORME_TECNICO_INSPECTOR")
             {
                 return "INSPECTOR";
@@ -483,7 +490,7 @@ namespace CapaNegocio.Services
             using (var reader = new PdfReader(pdfBytes))
             using (var output = new MemoryStream())
             {
-                using (var stamper = new PdfStamper(reader, output))
+                using (var stamper = new PdfStamper(reader, output, '\0', reader.AcroFields.GetSignatureNames().Count > 0))
                 {
                     int pagina;
                     Rectangle rectTotal;

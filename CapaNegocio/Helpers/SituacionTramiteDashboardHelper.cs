@@ -19,7 +19,7 @@ namespace CapaNegocio.Helpers
     {
         public static SituacionTramiteDashboard Resolver(string estadoSolicitud, bool tieneInspector,
             bool inspeccionHabilitada, bool documentosDevueltos, string estadoRevision, string responsableDocumental,
-            string estadoProcesoActivo = null, string situacionHallazgoRt = null)
+            string estadoProcesoActivo = null, SituacionTramiteDashboard situacionHallazgo = null)
         {
             var claveProceso = ClaveEstado(estadoProcesoActivo);
             var estadoSolicitudNormalizado = EstadoSolicitud.Normalizar(estadoSolicitud);
@@ -50,9 +50,9 @@ namespace CapaNegocio.Helpers
                     : clave.Contains("DIRDAC") || estado == EstadoSolicitud.AOCR_Validado ? "DIRDAC"
                     : estado == EstadoSolicitud.AOCR_EnRevision ? "DIRECCION" : "INSPECTOR";
             }
-            else if (!solicitudCerrada && !string.IsNullOrWhiteSpace(situacionHallazgoRt))
+            else if (!solicitudCerrada && situacionHallazgo != null)
             {
-                return new SituacionTramiteDashboard { Etapa = 3, Responsable = "RT", Situacion = situacionHallazgoRt };
+                return situacionHallazgo;
             }
             else if (documentosDevueltos || estado == EstadoSolicitud.Observada)
             {
@@ -101,19 +101,30 @@ namespace CapaNegocio.Helpers
             };
         }
 
-        public static string ResolverHallazgoParaRt(IEnumerable<HallazgoInspeccionFirmado> hallazgos)
+        public static bool NoConformidadPendienteCoordinacion(HallazgoInspeccionFirmado hallazgo)
         {
-            var etapas = hallazgos.Where(h => !h.TieneNuevaInspeccion)
-                .Select(h => new { Estado = ClaveEstado(h.EstadoNoConformidad), Ruta = ClaveEstado(h.RutaNoConformidad) })
+            return hallazgo != null && !hallazgo.TieneNuevaInspeccion
+                && ClaveEstado(hallazgo.EstadoNoConformidad) == "FIRMADA_INSPECTOR";
+        }
+
+        public static SituacionTramiteDashboard ResolverSituacionHallazgos(IEnumerable<HallazgoInspeccionFirmado> hallazgos)
+        {
+            var vigentes = hallazgos.Where(h => !h.TieneNuevaInspeccion).ToList();
+            if (vigentes.Any(NoConformidadPendienteCoordinacion))
+                return new SituacionTramiteDashboard { Etapa = 4, Responsable = "COORDINADOR", Situacion = "No conformidad pendiente de revisión por Coordinación" };
+
+            var etapas = vigentes.Select(h => new { Estado = ClaveEstado(h.EstadoNoConformidad), Ruta = ClaveEstado(h.RutaNoConformidad) })
                 .ToList();
+            if (etapas.Any(h => h.Estado == NoConformidad.PendienteFirmaDcav))
+                return new SituacionTramiteDashboard { Etapa = 4, Responsable = "DCAV", Situacion = "No conformidad pendiente de firma de DCAV" };
             if (etapas.Any(h => h.Ruta == "SIN_INSPECCION" &&
-                (h.Estado == "FIRMADA_COORDINADOR" || h.Estado == "EN_SUBSANACION" || h.Estado == "SUBSANACION_DEVUELTA")))
-                return "Pendiente de subsanación documental por el RT";
-            if (etapas.Any(h => h.Ruta == "CON_INSPECCION" && h.Estado == "FIRMADA_COORDINADOR"))
-                return "Pendiente de solicitar nueva inspección";
+                (h.Estado == NoConformidad.FirmadaDcav || h.Estado == "FIRMADA_COORDINADOR" || h.Estado == "EN_SUBSANACION" || h.Estado == "SUBSANACION_DEVUELTA")))
+                return new SituacionTramiteDashboard { Etapa = 3, Responsable = "RT", Situacion = "Pendiente de subsanación documental por el RT" };
+            if (etapas.Any(h => h.Ruta == "CON_INSPECCION" && (h.Estado == NoConformidad.FirmadaDcav || h.Estado == "FIRMADA_COORDINADOR")))
+                return new SituacionTramiteDashboard { Etapa = 3, Responsable = "RT", Situacion = "Pendiente de solicitar nueva inspección" };
             if (etapas.Any(h => h.Estado == "" || h.Estado == "BORRADOR" || h.Estado == "GENERADA" ||
-                h.Estado == "FIRMADA_INSPECTOR" || h.Estado == "ENVIADA_COORDINADOR"))
-                return "Inspección insatisfactoria · hallazgos disponibles para el RT, pendiente de aprobación";
+                h.Estado == "DEVUELTA_INSPECTOR"))
+                return new SituacionTramiteDashboard { Etapa = 4, Responsable = "INSPECTOR", Situacion = "Inspección insatisfactoria · pendiente de firma de la no conformidad por el inspector" };
             return null;
         }
 

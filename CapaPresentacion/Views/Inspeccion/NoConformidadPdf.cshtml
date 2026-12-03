@@ -30,7 +30,6 @@
         : "N/A";
 
     var firmadoInspector = nc != null && nc.FechaFirmaInspector.HasValue;
-    var firmadoCoordinador = nc != null && nc.FechaFirmaCoordinador.HasValue;
 }
 
 @if (mostrarMarcaAguaBorrador)
@@ -139,15 +138,8 @@
         </div>
         
         <div class="firma-box" id="PosicionFirma2">
-            @if (firmadoCoordinador)
-            {
-                <div style="height: 60px;"><em>[FIRMADO ELECTRÓNICAMENTE]</em><br/>@(nc.FechaFirmaCoordinador?.ToString("dd/MM/yyyy HH:mm"))</div>
-            }
-            else
-            {
-                <div class="firma-line"></div>
-            }
-            <span class="firma-texto">COORDINADOR / JEFATURA<br/>DGAC</span>
+            <div class="firma-line"></div>
+            <span class="firma-texto">FIRMA DE DCAV<br/>DGAC</span>
         </div>
     </div>
 }

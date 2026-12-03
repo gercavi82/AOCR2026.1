@@ -11,6 +11,20 @@ namespace CapaDatos.DAOs
         private string CS => ConexionDAO.CadenaConexion;
         private const string TABLA = "public.aocr_tbnoconformidad";
 
+        public int[] ObtenerSolicitudesPendientesFirmaDcav()
+        {
+            var solicitudes = new List<int>();
+            using (var conn = new NpgsqlConnection(CS))
+            using (var cmd = new NpgsqlCommand($"SELECT DISTINCT codigo_solicitud FROM {TABLA} WHERE estado=@estado ORDER BY codigo_solicitud;", conn))
+            {
+                conn.Open();
+                cmd.Parameters.AddWithValue("@estado", NoConformidad.PendienteFirmaDcav);
+                using (var reader = cmd.ExecuteReader())
+                    while (reader.Read()) solicitudes.Add(reader.GetInt32(0));
+            }
+            return solicitudes.ToArray();
+        }
+
         private static bool TryGetOrdinal(NpgsqlDataReader dr, string column, out int ordinal)
         {
             ordinal = -1;
@@ -88,6 +102,7 @@ namespace CapaDatos.DAOs
                     RequiereNuevaInspeccion = LeerBooleanObligatorio(dr, "requiere_nueva_inspeccion"),Version = LeerEnteroObligatorio(dr, "version"),
                     RutaPdf = LeerTextoOpcional(dr, "ruta_pdf"),RutaPdfFirmadoInspector = LeerTextoOpcional(dr, "ruta_pdf_firmado_inspector"),
                     RutaPdfFirmadoCoordinador = LeerTextoOpcional(dr, "ruta_pdf_firmado_coordinador"),RutaPdfSubsanacionRt = LeerTextoOpcional(dr, "ruta_pdf_subsanacion_rt"),
+                    RutaPdfFirmadoDcav = LeerTextoOpcional(dr, "ruta_pdf_firmado_dcav"),
                     HashDocumento = LeerTextoOpcional(dr, "hash_documento"),FechaGeneracion = LeerFechaOpcional(dr, "fecha_generacion"),
                     FechaFirmaInspector = LeerFechaOpcional(dr, "fecha_firma_inspector"),FechaEnvioCoordinador = LeerFechaOpcional(dr, "fecha_envio_coordinador"),
                     FechaDevolucion = LeerFechaOpcional(dr, "fecha_devolucion"),FechaFirmaCoordinador = LeerFechaOpcional(dr, "fecha_firma_coordinador"),
@@ -229,7 +244,7 @@ WHERE codigo_no_conformidad=@id;",
 #pragma warning disable 162
             if(codigoNoConformidad<=0||string.IsNullOrWhiteSpace(ruta))return false;
             var sql=$@"UPDATE {TABLA} SET ruta_pdf_subsanacion_rt=@ruta,fecha_subsanacion_rt=@fecha,estado='SUBSANADA_RT',observacion_devolucion=NULL,updated_at=NOW()
-WHERE codigo_no_conformidad=@id AND UPPER(tipo_ruta)='SIN_INSPECCION' AND estado IN ('FIRMADA_COORDINADOR','EN_SUBSANACION');";
+WHERE codigo_no_conformidad=@id AND UPPER(tipo_ruta)='SIN_INSPECCION' AND estado IN ('FIRMADA_DCAV','FIRMADA_COORDINADOR','EN_SUBSANACION');";
             using(var cn=new NpgsqlConnection(CS))using(var cmd=new NpgsqlCommand(sql,cn)){cmd.Parameters.AddWithValue("@ruta",ruta);cmd.Parameters.AddWithValue("@fecha",fecha);cmd.Parameters.AddWithValue("@id",codigoNoConformidad);cn.Open();return cmd.ExecuteNonQuery()==1;}
 #pragma warning restore 162
         }
@@ -690,6 +705,21 @@ WHERE (codigo_inspeccion=@inspeccion OR codigo_inspeccion_nueva=@inspeccion)
                     trx.Commit();
                     return true;
                 }
+            }
+        }
+
+        public bool DevolverAlInspector(int codigoNoConformidad, string observacion)
+        {
+            var sql = $@"UPDATE {TABLA} SET estado='DEVUELTA_INSPECTOR', observacion_devolucion=@observacion,
+                fecha_devolucion=NOW(), updated_at=NOW()
+                WHERE codigo_no_conformidad=@id AND estado='FIRMADA_INSPECTOR';";
+            using (var conn = new NpgsqlConnection(CS))
+            using (var cmd = new NpgsqlCommand(sql, conn))
+            {
+                conn.Open();
+                cmd.Parameters.AddWithValue("@id", codigoNoConformidad);
+                cmd.Parameters.AddWithValue("@observacion", observacion);
+                return cmd.ExecuteNonQuery() == 1;
             }
         }
 

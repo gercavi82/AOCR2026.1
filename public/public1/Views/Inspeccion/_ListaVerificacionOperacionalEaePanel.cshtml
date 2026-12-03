@@ -1138,6 +1138,17 @@
                 La Lista de Verificación Operacional fue completada correctamente. Proceda con la firma del técnico / inspector.
             </div>
         }
+        else if (vm.PuedeEditar && !vm.PuedeFinalizar)
+        {
+            <div class="alert alert-info alert-inline mb-3">
+                Puede completar las respuestas y guardar el borrador como inspector de apoyo.
+                El inspector responsable de la estación debe finalizar y firmar la LV.
+                @if (!string.IsNullOrWhiteSpace(vm.NombreResponsableFirma) && vm.NombreResponsableFirma != "No asignado")
+                {
+                    <span>Responsable: <strong>@vm.NombreResponsableFirma</strong>.</span>
+                }
+            </div>
+        }
         else
         {
             <div class="alert alert-warning alert-inline mb-3">
@@ -1459,6 +1470,10 @@
                         </button>
                     }
                 </div>
+                if (!vm.PuedeFinalizar)
+                {
+                    <p class="small text-muted mt-2 mb-0">El borrador queda disponible para que el inspector responsable finalice y firme esta LV.</p>
+                }
             }
         }
 

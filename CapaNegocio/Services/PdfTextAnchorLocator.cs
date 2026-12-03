@@ -37,6 +37,7 @@ namespace CapaNegocio.Services
         {
             { "INFORME_TECNICO_INSPECTOR", new[] { "FIRMA DEL INSPECTOR DGAC" } },
             { "INFORME_TECNICO_DIRDAC",    new[] { "FIRMA DEL DIRECTOR / JEFATURA" } },
+            { "NC_DCAV",                  new[] { "FIRMA DE DCAV" } },
             { "LV_EAE_INSPECTOR",          new[] { "ESPACIO RESERVADO PARA FIRMA DEL TECNICO", "FIRMA DEL TÉCNICO / INSPECTOR RESPONSABLE", "FIRMA DEL TECNICO / INSPECTOR RESPONSABLE" } },
             { "AOCR_FIRMANTE",             new[] { "FIRMA DE AUTORIZACION AOCR", "FIRMA DE AUTORIZACION" } },
         };

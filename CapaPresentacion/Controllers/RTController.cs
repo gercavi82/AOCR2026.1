@@ -491,7 +491,7 @@ namespace CapaPresentacion.Controllers
                 return RedirectToAction("Detalle", "SolicitudAOCR", new { id = codigoSolicitud });
             }
 
-            if (ultimaNc.Estado != "FIRMADA_COORDINADOR" && ultimaNc.Estado != "EN_SUBSANACION")
+            if (ultimaNc.Estado != NoConformidad.FirmadaDcav && ultimaNc.Estado != "FIRMADA_COORDINADOR" && ultimaNc.Estado != "EN_SUBSANACION")
             {
                 TempData["Error"] = $"La No Conformidad actual está en estado {ultimaNc.Estado} y no admite subsanación en este momento.";
                 return RedirectToAction("Detalle", "SolicitudAOCR", new { id = codigoSolicitud });
@@ -523,7 +523,7 @@ namespace CapaPresentacion.Controllers
 
 #pragma warning disable 162
             if(!string.Equals(nc.TipoRuta,"SIN_INSPECCION",StringComparison.OrdinalIgnoreCase)
-                || (!string.Equals(nc.Estado,"FIRMADA_COORDINADOR",StringComparison.OrdinalIgnoreCase)&&!string.Equals(nc.Estado,"EN_SUBSANACION",StringComparison.OrdinalIgnoreCase)))
+                || (nc.Estado != NoConformidad.FirmadaDcav && !string.Equals(nc.Estado,"FIRMADA_COORDINADOR",StringComparison.OrdinalIgnoreCase)&&!string.Equals(nc.Estado,"EN_SUBSANACION",StringComparison.OrdinalIgnoreCase)))
                 return new HttpStatusCodeResult(409,"La No Conformidad no admite subsanación en su estado actual.");
 
             if (archivoSubsanacion != null && archivoSubsanacion.ContentLength > 0)
@@ -606,9 +606,8 @@ namespace CapaPresentacion.Controllers
             var nc=new NoConformidadDAO().ObtenerPorId(codigoNoConformidad);if(nc==null)return HttpNotFound();
             var solicitud=_solicitudDAO.ObtenerPorId(nc.CodigoSolicitud);
             if(!EsPropietarioSolicitud(solicitud,usuarioId))return new HttpStatusCodeResult(403);
-            var estado=(nc.Estado??string.Empty).Trim().ToUpperInvariant();
-            if(estado!="NOTIFICADA_RT"&&estado!="EN_SUBSANACION"&&estado!="SUBSANADA_RT"&&estado!="SUBSANACION_DEVUELTA"&&estado!="EN_REVISION_INSPECTOR"&&estado!="SUBSANACION_ACEPTADA"&&estado!="CERRADA")return new HttpStatusCodeResult(409);
-            var ruta=nc.RutaPdfFirmadoCoordinador??nc.RutaPdfFirmadoInspector??nc.RutaPdf;
+            if (!NoConformidad.EstaLiberadaAlRt(nc.Estado)) return new HttpStatusCodeResult(409);
+            var ruta = nc.RutaPdfFirmadoDcav ?? nc.RutaPdfFirmadoCoordinador ?? nc.RutaPdfFirmadoInspector ?? nc.RutaPdf;
             var raices = FileStorageHelper.GetAllowedStorageRoots();
             var servicio = new CapaNegocio.Services.DocumentoSeguroService(raices,
                 evento => System.Diagnostics.Trace.TraceInformation("[GATE7] " + evento + ";UsuarioId=" + usuarioId));
