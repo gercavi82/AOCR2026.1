@@ -5,7 +5,7 @@
 
 @{
     Layout = "~/Views/Shared/_LayoutAOCR.cshtml";
-    ViewBag.Title = "Revisión institucional del Informe Técnico";
+    ViewBag.Title = "Vista previa del PDF firmado por Inspector";
     var vm = Model ?? new CapaPresentacion.Models.ViewModels.RevisionInformeTecnicoDireccionViewModel();
     Func<string, IHtmlString> renderMultiline = value =>
         new HtmlString(HttpUtility.HtmlEncode(value ?? string.Empty)
@@ -14,32 +14,18 @@
 }
 
 <div class="container-fluid mt-4">
-    <nav aria-label="breadcrumb" class="mb-3">
-        <ol class="aocr-breadcrumb breadcrumb mb-0">
-            <li class="breadcrumb-item"><a href="@vm.UrlVolverPendientes">Informes Técnicos pendientes</a></li>
-            <li class="breadcrumb-item active" aria-current="page">Revisión institucional</li>
-        </ol>
-    </nav>
-
-    <div class="card border-0 shadow-sm mb-4">
-        <div class="card-body">
-            <div class="d-flex flex-column flex-xl-row justify-content-between gap-3">
-                <div>
-                    <span class="badge bg-primary-subtle text-primary mb-2">DIRDAC / Dirección - Jefatura</span>
-                    <h1 class="h3 mb-1">Revisión institucional del Informe Técnico</h1>
-                    <p class="text-muted mb-0">Revise el informe técnico firmado por el inspector y registre la decisión institucional correspondiente.</p>
-                </div>
-                <div class="text-xl-end">
-                    <div class="small text-muted">Estado actual</div>
-                    <div class="fs-5 fw-semibold">@vm.EstadoInforme</div>
-                    <div class="small text-muted mt-2">Solicitud @vm.NumeroSolicitud</div>
-                    @if (vm.RevisaEstacionesParaFirmaCl && !string.IsNullOrWhiteSpace(vm.Estacion))
-                    {
-                        <div class="small text-muted">Estación @vm.Estacion</div>
-                    }
-                </div>
-            </div>
+    <div class="d-flex flex-wrap justify-content-between align-items-start gap-2 mb-3">
+        <div>
+            <h1 class="h4 mb-1">Vista previa del PDF firmado por Inspector</h1>
+            <p class="text-muted mb-0">
+                Solicitud @vm.NumeroSolicitud
+                @if (!string.IsNullOrWhiteSpace(vm.Estacion))
+                {
+                    <span> · @vm.Estacion</span>
+                }
+            </p>
         </div>
+        <a class="btn btn-sm btn-outline-primary" href="@vm.UrlVolverPendientes">Volver a informes pendientes</a>
     </div>
 
     @if (TempData["Success"] != null)
@@ -55,12 +41,104 @@
         <div class="alert alert-danger">@TempData["Error"]</div>
     }
 
+    @if (!string.IsNullOrWhiteSpace(vm.UrlPdfInformeFirmadoInspector))
+    {
+        <iframe src="@vm.UrlPdfInformeFirmadoInspector" title="PDF del Informe Técnico firmado por Inspector"
+                class="d-block w-100 border rounded" style="height:70vh;"></iframe>
+        <div class="d-flex flex-wrap gap-2 mt-2 mb-4">
+            <a class="btn btn-sm btn-outline-secondary" href="@vm.UrlPdfInformeFirmadoInspector" target="_blank" rel="noopener">Abrir PDF en otra pestaña</a>
+            @if (!string.IsNullOrWhiteSpace(vm.UrlDescargarPdfInformeFirmadoInspector))
+            {
+                <a class="btn btn-sm btn-outline-secondary" href="@vm.UrlDescargarPdfInformeFirmadoInspector">Descargar PDF</a>
+            }
+        </div>
+    }
+    else
+    {
+        <div class="alert alert-warning mb-4">
+            @(string.IsNullOrWhiteSpace(vm.MensajePdfFirmadoInspector)
+                ? "El PDF firmado por Inspector no está disponible."
+                : vm.MensajePdfFirmadoInspector)
+        </div>
+    }
+
+    <section class="mb-4" aria-labelledby="decision-informe">
+        <div class="card border-0 shadow-sm h-100">
+            <div class="card-body">
+                <h2 class="h5 mb-3" id="decision-informe">Decisión sobre el informe técnico</h2>
+                @if (vm.PuedeAprobarDecisionFinal || vm.PuedeDevolverConObservacion)
+                {
+                    if (vm.PuedeAprobarDecisionFinal)
+                    {
+                        using (Html.BeginForm("AprobarDecisionFinalDireccion", "Inspeccion", FormMethod.Post, new { @class = "d-grid gap-3 mb-3" }))
+                        {
+                            @Html.AntiForgeryToken()
+                            <input type="hidden" name="codigoInforme" value="@vm.CodigoInforme" />
+                            <div>
+                                <label class="form-label" for="observacionAceptacionInforme">Observación institucional opcional</label>
+                                <textarea id="observacionAceptacionInforme" name="observacionDireccion" class="form-control" rows="3" placeholder="Puede registrar una observación sobre el informe."></textarea>
+                            </div>
+                            <button type="submit" class="btn btn-success">
+                                <i class="fas fa-check-circle"></i>
+                                Se acepta informe técnico
+                            </button>
+                        }
+                    }
+                    else if (!vm.InformeFirmadoInspectorDisponible)
+                    {
+                        <div class="alert alert-warning mb-3">
+                            No se puede aprobar hasta que el PDF firmado por Inspector exista en el servidor.
+                        </div>
+                    }
+
+                    if (vm.PuedeDevolverConObservacion)
+                    {
+                        <button type="button" class="btn btn-outline-danger w-100" data-bs-toggle="modal" data-bs-target="#modalDevolucionDireccion">
+                            <i class="fas fa-undo"></i> Devolver con observación
+                        </button>
+                    }
+                }
+                else if (!string.IsNullOrWhiteSpace(vm.UrlAprobacionFinalCl))
+                {
+                    <a class="btn btn-success w-100" href="@vm.UrlAprobacionFinalCl">Aprobación final - Firma CL</a>
+                }
+                else if (vm.RevisaEstacionesParaFirmaCl && !string.IsNullOrWhiteSpace(vm.UrlSiguienteEstacion))
+                {
+                    <a class="btn btn-primary w-100" href="@vm.UrlSiguienteEstacion">Continuar revisión de la siguiente estación</a>
+                }
+                else
+                {
+                    <div class="alert alert-info mb-0">La decisión institucional final no está disponible para el estado actual del informe.</div>
+                }
+
+                @if (vm.RequiereFirmaDireccion)
+                {
+                    <div class="alert alert-warning mt-3 mb-0">Este flujo requiere firma adicional de Dirección/Jefatura antes de notificar al RT.</div>
+                }
+                else if (vm.NotificadoRt)
+                {
+                    <div class="alert alert-success mt-3 mb-0">La notificación al RT ya fue encolada@(vm.FechaNotificacionRt.HasValue ? " el " + vm.FechaNotificacionRt.Value.ToString("dd/MM/yyyy HH:mm") : string.Empty).</div>
+                }
+                else if (vm.PuedeGenerarAocr || vm.AocrYaGenerada)
+                {
+                    <div class="alert alert-info mt-3 mb-0">La notificación final al RT se mantiene en la fase AOCR y no en la aprobación del Informe Técnico.</div>
+                }
+            </div>
+        </div>
+    </section>
+
     <div class="row g-4 mb-4">
         <div class="col-12 col-lg-8">
             <div class="card border-0 shadow-sm h-100">
                 <div class="card-body">
                     <h2 class="h5 mb-3">Resumen ejecutivo</h2>
                     <div class="row g-3">
+                        <div class="col-12">
+                            <div class="border rounded-3 p-3">
+                                <div class="small text-muted mb-1">Estado del informe</div>
+                                <div class="fw-semibold">@vm.EstadoInforme</div>
+                            </div>
+                        </div>
                         <div class="col-12 col-md-6">
                             <div class="border rounded-3 p-3 h-100">
                                 <div class="small text-muted mb-1">Operadora / EAE</div>
@@ -110,18 +188,6 @@
                     <a class="btn btn-outline-primary" href="@vm.UrlVolverPendientes">
                         <i class="fas fa-list"></i> Volver a bandeja de pendientes
                     </a>
-                    @if (!string.IsNullOrWhiteSpace(vm.UrlPdfInformeFirmadoInspector))
-                    {
-                        <a class="btn btn-outline-secondary" href="@vm.UrlPdfInformeFirmadoInspector" target="_blank" rel="noopener">
-                            <i class="fas fa-eye"></i> Ver PDF
-                        </a>
-                    }
-                    @if (!string.IsNullOrWhiteSpace(vm.UrlDescargarPdfInformeFirmadoInspector))
-                    {
-                        <a class="btn btn-outline-secondary" href="@vm.UrlDescargarPdfInformeFirmadoInspector" target="_blank" rel="noopener">
-                            <i class="fas fa-download"></i> Descargar PDF
-                        </a>
-                    }
 
                     @if (!string.IsNullOrWhiteSpace(vm.UrlDetalleSolicitudAocr))
                     {
@@ -165,31 +231,8 @@
         </div>
     </div>
 
-    @if (!string.IsNullOrWhiteSpace(vm.UrlPdfInformeFirmadoInspector))
-    {
-        <div class="card border-0 shadow-sm mb-4">
-            <div class="card-body">
-                <h2 class="h5 mb-3">Vista previa del PDF firmado por Inspector</h2>
-                <iframe src="@vm.UrlPdfInformeFirmadoInspector" title="PDF del Informe Técnico" style="width:100%; min-height:70vh; border:1px solid #d7e1eb; border-radius:16px;"></iframe>
-            </div>
-        </div>
-    }
-    else
-    {
-        <div class="card border-0 shadow-sm mb-4">
-            <div class="card-body">
-                <h2 class="h5 mb-3">Vista previa del PDF firmado por Inspector</h2>
-                <div class="alert alert-warning mb-0">
-                    @(string.IsNullOrWhiteSpace(vm.MensajePdfFirmadoInspector)
-                        ? "El PDF firmado por Inspector no se encuentra disponible para previsualizacion."
-                        : vm.MensajePdfFirmadoInspector)
-                </div>
-            </div>
-        </div>
-    }
-
     <div class="row g-4 mb-4">
-        <div class="col-12 col-xl-8">
+        <div class="col-12">
             <div class="card border-0 shadow-sm h-100">
                 <div class="card-body">
                     <h2 class="h5 mb-3">Contenido del Informe Técnico</h2>
@@ -229,73 +272,6 @@
                             </div>
                         </div>
                     </div>
-                </div>
-            </div>
-        </div>
-
-        <div class="col-12 col-xl-4">
-            <div class="card border-0 shadow-sm h-100">
-                <div class="card-body">
-                    <h2 class="h5 mb-3">@(vm.RevisaEstacionesParaFirmaCl ? "Revisión de la estación" : "Decisión institucional final")</h2>
-                    @if (vm.PuedeAprobarDecisionFinal || vm.PuedeDevolverConObservacion)
-                    {
-                        if (vm.PuedeAprobarDecisionFinal)
-                        {
-                            using (Html.BeginForm("AprobarDecisionFinalDireccion", "Inspeccion", FormMethod.Post, new { @class = "d-grid gap-3 mb-3" }))
-                            {
-                                @Html.AntiForgeryToken()
-                                <input type="hidden" name="codigoInforme" value="@vm.CodigoInforme" />
-                                <div>
-                                    <label class="form-label">Observación institucional opcional</label>
-                                    <textarea name="observacionDireccion" class="form-control" rows="3" placeholder="Puede registrar una observación sobre el informe."></textarea>
-                                </div>
-                                <button type="submit" class="btn btn-success">
-                                    <i class="fas fa-check-circle"></i>
-                                    @(vm.RevisaEstacionesParaFirmaCl
-                                        ? (string.IsNullOrWhiteSpace(vm.UrlSiguienteEstacion) ? "Confirmar revisión de la estación" : "Continuar revisión de la siguiente estación")
-                                        : "Aprobar decisión final")
-                                </button>
-                            }
-                        }
-                        else if (!vm.InformeFirmadoInspectorDisponible)
-                        {
-                            <div class="alert alert-warning mb-3">
-                                No se puede aprobar hasta que el PDF firmado por Inspector exista en el servidor.
-                            </div>
-                        }
-
-                        if (vm.PuedeDevolverConObservacion)
-                        {
-                            <button type="button" class="btn btn-outline-danger w-100" data-bs-toggle="modal" data-bs-target="#modalDevolucionDireccion">
-                                <i class="fas fa-undo"></i> Devolver con observación
-                            </button>
-                        }
-                    }
-                    else if (!string.IsNullOrWhiteSpace(vm.UrlAprobacionFinalCl))
-                    {
-                        <a class="btn btn-success w-100" href="@vm.UrlAprobacionFinalCl">Aprobación final - Firma CL</a>
-                    }
-                    else if (vm.RevisaEstacionesParaFirmaCl && !string.IsNullOrWhiteSpace(vm.UrlSiguienteEstacion))
-                    {
-                        <a class="btn btn-primary w-100" href="@vm.UrlSiguienteEstacion">Continuar revisión de la siguiente estación</a>
-                    }
-                    else
-                    {
-                        <div class="alert alert-info mb-0">La decisión institucional final no está disponible para el estado actual del informe.</div>
-                    }
-
-                    @if (vm.RequiereFirmaDireccion)
-                    {
-                        <div class="alert alert-warning mt-3 mb-0">Este flujo requiere firma adicional de Dirección/Jefatura antes de notificar al RT.</div>
-                    }
-                    else if (vm.NotificadoRt)
-                    {
-                        <div class="alert alert-success mt-3 mb-0">La notificación al RT ya fue encolada@(vm.FechaNotificacionRt.HasValue ? " el " + vm.FechaNotificacionRt.Value.ToString("dd/MM/yyyy HH:mm") : string.Empty).</div>
-                    }
-                    else if (vm.PuedeGenerarAocr || vm.AocrYaGenerada)
-                    {
-                        <div class="alert alert-info mt-3 mb-0">La notificación final al RT se mantiene en la fase AOCR y no en la aprobación del Informe Técnico.</div>
-                    }
                 </div>
             </div>
         </div>

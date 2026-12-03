@@ -191,6 +191,19 @@ namespace AOCR.Tests.Unit
         }
 
         [TestMethod]
+        public void RevisionDireccion_MuestraElPdfFirmadoAntesDeLaAceptacionDeLaEstacion()
+        {
+            var contenido = File.ReadAllText(ResolverRuta(@"CapaPresentacion\Views\InformeTecnico\RevisionDireccion.cshtml"));
+            var vistaPrevia = contenido.IndexOf("<iframe src=\"@vm.UrlPdfInformeFirmadoInspector\"", StringComparison.Ordinal);
+            var aceptacion = contenido.IndexOf("Se acepta informe técnico", StringComparison.Ordinal);
+            var resumen = contenido.IndexOf("Resumen ejecutivo", StringComparison.Ordinal);
+
+            Assert.IsTrue(vistaPrevia >= 0 && vistaPrevia < aceptacion && aceptacion < resumen);
+            StringAssert.Contains(contenido, "Html.BeginForm(\"AprobarDecisionFinalDireccion\"");
+            StringAssert.Contains(contenido, "else if (!string.IsNullOrWhiteSpace(vm.UrlAprobacionFinalCl))");
+        }
+
+        [TestMethod]
         public void Test09_ModeloYDao_ConservanColumnasHistoricasSinEliminacionDestructiva()
         {
             // Validar que la entidad InspeccionInformeTecnico mantiene las propiedades
