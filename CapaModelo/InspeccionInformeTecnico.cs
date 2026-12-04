@@ -73,5 +73,6 @@ namespace CapaModelo
         public string EstadoNoConformidad { get; set; }
         public string RutaNoConformidad { get; set; }
         public bool TieneNuevaInspeccion { get; set; }
+        public bool PuedeRemitirInformeFirmado { get; set; }
     }
 }

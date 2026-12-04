@@ -1397,16 +1397,21 @@
                         @if (esRevisionCoordinacion || permisosRolActivo.EsDcavRol)
                         {
                             var estadoNc = (hallazgo.EstadoNoConformidad ?? string.Empty).Trim().ToUpperInvariant();
-                            var pendienteCoordinacion = CapaNegocio.Helpers.SituacionTramiteDashboardHelper.NoConformidadPendienteCoordinacion(hallazgo);
+                            var pendienteFirmaInspector = estadoNc == "" || estadoNc == "BORRADOR" || estadoNc == "GENERADA" || estadoNc == "DEVUELTA_INSPECTOR";
+                            var pendienteCoordinacion = hallazgo.CodigoNoConformidad.HasValue
+                                && CapaNegocio.Helpers.SituacionTramiteDashboardHelper.NoConformidadPendienteCoordinacion(hallazgo);
                             var textoNc = estadoNc == NoConformidad.PendienteFirmaDcav ? "No conformidad pendiente de firma de DCAV."
                                 : estadoNc == NoConformidad.FirmadaDcav ? "No conformidad firmada por DCAV. Notificación al RT encolada."
                                 : pendienteCoordinacion ? "No conformidad pendiente de revisión por Coordinación."
+                                : hallazgo.PuedeRemitirInformeFirmado ? "Informe técnico firmado, pendiente de remisión por Coordinación."
                                 : estadoNc == "DEVUELTA_INSPECTOR" ? "No conformidad devuelta al inspector."
                                 : estadoNc == "FIRMADA_COORDINADOR" ? "No conformidad aprobada por Coordinación."
                                 : estadoNc == "" || estadoNc == "BORRADOR" || estadoNc == "GENERADA"
                                     ? "No conformidad pendiente de firma del inspector."
                                     : "Consulte el estado de la no conformidad en el detalle de la inspección.";
                             <p class="mt-2 mb-2 fw-semibold">@textoNc</p>
+                            <a class="btn btn-sm btn-outline-primary" target="_blank" rel="noopener"
+                               href="@Url.Action("VerInforme", "Inspeccion", new { id = hallazgo.CodigoInspeccion, codigoInforme = hallazgo.CodigoInforme, estacionId = hallazgo.EstacionId, soloFirmado = true })">Ver informe técnico firmado por el inspector</a>
                             if (hallazgo.CodigoNoConformidad.HasValue && (permisosRolActivo.EsCoordinadorRol || permisosRolActivo.EsDcavRol))
                             {
                                 <a class="btn btn-sm btn-outline-primary" target="_blank" rel="noopener" href="@Url.Action("DescargarNcCoordinador", "Inspeccion", new { codigoNoConformidad = hallazgo.CodigoNoConformidad })">Ver PDF de la no conformidad</a>
@@ -1420,6 +1425,20 @@
                                     <button type="submit" class="btn btn-sm btn-success btn-prevenir-doble">Enviar a DCAV para firma</button>
                                 }
                                 <a class="btn btn-sm btn-outline-secondary" href="@(Url.Action("Detalle", "Inspeccion", new { id = hallazgo.CodigoInspeccion, estacionId = hallazgo.EstacionId, codigoInforme = hallazgo.CodigoInforme }) + "#revision-no-conformidad")">Revisar o devolver</a>
+                            }
+                            else if (hallazgo.PuedeRemitirInformeFirmado && permisosRolActivo.EsCoordinadorRol)
+                            {
+                                using (Html.BeginForm("RemitirNcDcav", "Inspeccion", FormMethod.Post, new { @class = "d-inline-block" }))
+                                {
+                                    @Html.AntiForgeryToken()
+                                    @Html.Hidden("codigoInforme", hallazgo.CodigoInforme)
+                                    <button type="submit" class="btn btn-sm btn-success btn-prevenir-doble">Enviar a DCAV para firma</button>
+                                }
+                            }
+                            else if (pendienteFirmaInspector && permisosRolActivo.EsCoordinadorRol)
+                            {
+                                <button type="button" class="btn btn-sm btn-success" disabled aria-describedby="envio-dcav-pendiente-@hallazgo.CodigoInforme">Enviar a DCAV para firma</button>
+                                <p class="small text-muted mt-2 mb-0" id="envio-dcav-pendiente-@hallazgo.CodigoInforme">Se habilita cuando el inspector firma la no conformidad.</p>
                             }
                             if (estadoNc == NoConformidad.PendienteFirmaDcav && permisosRolActivo.EsDcavRol)
                             {

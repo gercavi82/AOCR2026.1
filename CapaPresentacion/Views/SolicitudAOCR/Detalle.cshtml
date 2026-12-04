@@ -1403,6 +1403,7 @@
                             var textoNc = estadoNc == NoConformidad.PendienteFirmaDcav ? "No conformidad pendiente de firma de DCAV."
                                 : estadoNc == NoConformidad.FirmadaDcav ? "No conformidad firmada por DCAV. Notificación al RT encolada."
                                 : pendienteCoordinacion ? "No conformidad pendiente de revisión por Coordinación."
+                                : hallazgo.PuedeRemitirInformeFirmado ? "Informe técnico firmado, pendiente de remisión por Coordinación."
                                 : estadoNc == "DEVUELTA_INSPECTOR" ? "No conformidad devuelta al inspector."
                                 : estadoNc == "FIRMADA_COORDINADOR" ? "No conformidad aprobada por Coordinación."
                                 : estadoNc == "" || estadoNc == "BORRADOR" || estadoNc == "GENERADA"
@@ -1424,6 +1425,15 @@
                                     <button type="submit" class="btn btn-sm btn-success btn-prevenir-doble">Enviar a DCAV para firma</button>
                                 }
                                 <a class="btn btn-sm btn-outline-secondary" href="@(Url.Action("Detalle", "Inspeccion", new { id = hallazgo.CodigoInspeccion, estacionId = hallazgo.EstacionId, codigoInforme = hallazgo.CodigoInforme }) + "#revision-no-conformidad")">Revisar o devolver</a>
+                            }
+                            else if (hallazgo.PuedeRemitirInformeFirmado && permisosRolActivo.EsCoordinadorRol)
+                            {
+                                using (Html.BeginForm("RemitirNcDcav", "Inspeccion", FormMethod.Post, new { @class = "d-inline-block" }))
+                                {
+                                    @Html.AntiForgeryToken()
+                                    @Html.Hidden("codigoInforme", hallazgo.CodigoInforme)
+                                    <button type="submit" class="btn btn-sm btn-success btn-prevenir-doble">Enviar a DCAV para firma</button>
+                                }
                             }
                             else if (pendienteFirmaInspector && permisosRolActivo.EsCoordinadorRol)
                             {

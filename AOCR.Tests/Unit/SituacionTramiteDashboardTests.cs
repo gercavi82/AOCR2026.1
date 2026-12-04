@@ -79,6 +79,31 @@ namespace AOCR.Tests.Unit
             StringAssert.StartsWith(resultado.Situacion, situacionEsperada);
         }
 
+        [TestMethod]
+        public void HallazgoFirmado_SinNoConformidadQuedaPendienteDeCoordinacion()
+        {
+            var hallazgo = new CapaModelo.HallazgoInspeccionFirmado { CodigoInforme = 7, PuedeRemitirInformeFirmado = true };
+            var situacionHallazgo = SituacionTramiteDashboardHelper.ResolverSituacionHallazgos(new[] { hallazgo });
+            var situacion = SituacionTramiteDashboardHelper.Resolver("En Inspeccion", true, true, false, null, null,
+                AocrEstadosProceso.DesignacionFirmadaDircav, situacionHallazgo);
+
+            Assert.AreEqual("COORDINADOR", situacion.Responsable);
+            Assert.AreEqual("Informe insatisfactorio pendiente de remisión a DCAV", situacion.Situacion);
+            Assert.AreSame(hallazgo, situacion.HallazgoPendienteCoordinacion);
+        }
+
+        [TestMethod]
+        public void HallazgoFirmado_PriorizaNoConformidadFirmadaCuandoTambienHayUnInformePorRemitir()
+        {
+            var informe = new CapaModelo.HallazgoInspeccionFirmado { CodigoInforme = 7, PuedeRemitirInformeFirmado = true };
+            var noConformidad = new CapaModelo.HallazgoInspeccionFirmado
+                { CodigoInforme = 8, CodigoNoConformidad = 3, EstadoNoConformidad = "FIRMADA_INSPECTOR" };
+
+            var situacion = SituacionTramiteDashboardHelper.ResolverSituacionHallazgos(new[] { informe, noConformidad });
+
+            Assert.AreSame(noConformidad, situacion.HallazgoPendienteCoordinacion);
+        }
+
         [DataTestMethod]
         [DataRow("FIRMADA_INSPECTOR", false)]
         [DataRow("PENDIENTE_FIRMA_DCAV", false)]

@@ -178,7 +178,7 @@ namespace CapaPresentacion.Controllers
                 ObservacionesNc = gestionIntegral.SelectMany(expediente => expediente.HallazgosFirmados.Select(hallazgo =>
                 {
                     var situacion = SituacionTramiteDashboardHelper.ResolverSituacionHallazgos(new[] { hallazgo });
-                    var pendienteCoordinacion = SituacionTramiteDashboardHelper.NoConformidadPendienteCoordinacion(hallazgo);
+                    var pendienteCoordinacion = situacion?.HallazgoPendienteCoordinacion != null;
                     return new DashboardInspeccionNcItemViewModel
                     {
                         CodigoInspeccion = hallazgo.CodigoInspeccion,
@@ -191,8 +191,8 @@ namespace CapaPresentacion.Controllers
                             : situacion?.Responsable == "DCAV" ? "DCAV"
                             : situacion?.Responsable == "RT" ? "Representante Técnico"
                             : situacion?.Responsable == "INSPECTOR" ? expediente.Inspector : expediente.UsuarioActual,
-                        UrlAccion = pendienteCoordinacion ? UrlRevisionNoConformidad(urlHelper, hallazgo) : expediente.UrlDetalle + "#hallazgos-inspeccion",
-                        TextoAccion = pendienteCoordinacion ? "Revisar no conformidad" : "Ver hallazgos"
+                        UrlAccion = pendienteCoordinacion ? UrlRevisionHallazgo(urlHelper, hallazgo) : expediente.UrlDetalle + "#hallazgos-inspeccion",
+                        TextoAccion = pendienteCoordinacion ? TextoRevisionHallazgo(hallazgo) : "Ver hallazgos"
                     };
                 })).Concat(noConformidades.Select(x => new DashboardInspeccionNcItemViewModel
                 {
@@ -342,7 +342,8 @@ namespace CapaPresentacion.Controllers
                     revisionCoord?.Estado, revisionDocumental.ResponsableActual,
                     estadosActivos.TryGetValue(codigoSolicitud, out var estadoActivo) ? estadoActivo : null, situacionHallazgo);
                 var hallazgoActivo = ReferenceEquals(situacion, situacionHallazgo);
-                var pendienteNcCoordinacion = hallazgoActivo && situacion.Responsable == "COORDINADOR";
+                var hallazgoPendienteCoordinacion = situacion.HallazgoPendienteCoordinacion;
+                var pendienteNcCoordinacion = hallazgoPendienteCoordinacion != null;
                 var inspectorPrincipal = solicitudDashboard?.CodigoTecnico ?? 0;
                 var usuarioInspeccion = situacion.Etapa == 4 && inspeccion != null
                     && usuariosLv.TryGetValue(inspeccion.CodigoInspeccion, out var usuarioLv) ? usuarioLv : inspectorPrincipal;
@@ -400,9 +401,8 @@ namespace CapaPresentacion.Controllers
 
                 if (pendienteNcCoordinacion && puedeGestionarAsignacion)
                 {
-                    var pendiente = hallazgosFirmados.First(SituacionTramiteDashboardHelper.NoConformidadPendienteCoordinacion);
-                    textoAccionPrincipal = "Revisar no conformidad";
-                    urlAccionPrincipal = UrlRevisionNoConformidad(urlHelper, pendiente);
+                    textoAccionPrincipal = TextoRevisionHallazgo(hallazgoPendienteCoordinacion);
+                    urlAccionPrincipal = UrlRevisionHallazgo(urlHelper, hallazgoPendienteCoordinacion);
                 }
                 else if (pendienteRevisionFinal || (enRevisionDocumental && situacion.Responsable == "DCAV"))
                 {
@@ -633,7 +633,12 @@ namespace CapaPresentacion.Controllers
                 .Max();
         }
 
-        private static string UrlRevisionNoConformidad(UrlHelper urlHelper, HallazgoInspeccionFirmado hallazgo)
+        private static string TextoRevisionHallazgo(HallazgoInspeccionFirmado hallazgo)
+        {
+            return hallazgo.PuedeRemitirInformeFirmado ? "Revisar informe" : "Revisar no conformidad";
+        }
+
+        private static string UrlRevisionHallazgo(UrlHelper urlHelper, HallazgoInspeccionFirmado hallazgo)
         {
             return urlHelper.Action("Detalle", "SolicitudAOCR", new { id = hallazgo.CodigoSolicitud })
                 + "#hallazgo-" + hallazgo.CodigoInforme;

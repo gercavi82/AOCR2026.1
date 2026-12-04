@@ -212,6 +212,12 @@ namespace AOCR.Tests.Unit
 
             Assert.IsTrue(informe >= 0 && informe < remision);
             StringAssert.Contains(detalle, "codigoInforme = hallazgo.CodigoInforme, estacionId = hallazgo.EstacionId, soloFirmado = true");
+            var remisionInforme = detalle.IndexOf("else if (hallazgo.PuedeRemitirInformeFirmado && permisosRolActivo.EsCoordinadorRol)", StringComparison.Ordinal);
+            var firmaPendiente = detalle.IndexOf("else if (pendienteFirmaInspector && permisosRolActivo.EsCoordinadorRol)", StringComparison.Ordinal);
+            Assert.IsTrue(remisionInforme > remision && firmaPendiente > remisionInforme);
+            var formularioInforme = detalle.Substring(remisionInforme, firmaPendiente - remisionInforme);
+            StringAssert.Contains(formularioInforme, "@Html.Hidden(\"codigoInforme\", hallazgo.CodigoInforme)");
+            StringAssert.Contains(formularioInforme, "Enviar a DCAV para firma");
             StringAssert.Contains(detalle, "Se habilita cuando el inspector firma la no conformidad.");
         }
 

@@ -19,7 +19,7 @@ namespace CapaDatos.DAOs
     SELECT DISTINCT ON (r.codigo_inspeccion, r.estacion_id)
         i.codigo_solicitud, r.codigo_inspeccion, r.codigo_informe, r.estacion_id,
         r.resultado, r.finalizado, r.firmado_inspector, r.ruta_documento_firmado,
-        r.estado_informe, r.no_conformidades, r.observaciones
+        r.estado_informe, r.no_conformidades, r.observaciones, r.tipo_resultado_insatisfactorio, r.hash_documento
     FROM public.aocr_tbinforme_inspeccion r
     JOIN public.aocr_tbinspeccion i ON i.codigo_inspeccion = r.codigo_inspeccion
     WHERE i.codigo_solicitud = ANY(@solicitudes)
@@ -30,7 +30,10 @@ SELECT r.codigo_solicitud, r.codigo_informe,
     COALESCE(NULLIF(TRIM(r.no_conformidades), ''), NULLIF(TRIM(nc.detalle), ''),
         NULLIF(TRIM(r.observaciones), ''), '') AS hallazgos,
     COALESCE(nc.estado, ''), COALESCE(nc.tipo_ruta, ''), COALESCE(nc.tiene_nueva_inspeccion, FALSE),
-    r.codigo_inspeccion, r.estacion_id, nc.codigo_no_conformidad
+    r.codigo_inspeccion, r.estacion_id, nc.codigo_no_conformidad,
+    nc.codigo_no_conformidad IS NULL
+        AND COALESCE(UPPER(TRIM(r.tipo_resultado_insatisfactorio)) IN ('SIN_INSPECCION', 'CON_INSPECCION'), FALSE)
+        AND NULLIF(TRIM(r.hash_documento), '') IS NOT NULL
 FROM informes_vigentes r
 LEFT JOIN public.aocr_tbsolicitud_estacion e ON e.id = r.estacion_id AND e.solicitud_id = r.codigo_solicitud
 LEFT JOIN LATERAL (
@@ -69,7 +72,8 @@ ORDER BY r.codigo_informe;";
                             TieneNuevaInspeccion = rd.GetBoolean(6),
                             CodigoInspeccion = rd.GetInt32(7),
                             EstacionId = rd.IsDBNull(8) ? (int?)null : rd.GetInt32(8),
-                            CodigoNoConformidad = rd.IsDBNull(9) ? (int?)null : rd.GetInt32(9)
+                            CodigoNoConformidad = rd.IsDBNull(9) ? (int?)null : rd.GetInt32(9),
+                            PuedeRemitirInformeFirmado = rd.GetBoolean(10)
                         });
                     }
                 }

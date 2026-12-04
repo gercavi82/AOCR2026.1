@@ -4142,12 +4142,15 @@ namespace CapaPresentacion.Controllers
         [HttpPost]
         [Authorize(Roles = ROL_COORD + "," + ROL_COORD_ALIAS + "," + ROL_COORD_GRUPO)]
         [ValidateAntiForgeryToken]
-        public ActionResult RemitirNcDcav(int codigoNoConformidad)
+        public ActionResult RemitirNcDcav(int codigoNoConformidad = 0, int codigoInforme = 0)
         {
             var rol = ObtenerRolActual();
             var usuarioId = ObtenerCodigoUsuario();
             if (!AocrRolesInstitucionales.EsCoordinador(rol) || usuarioId <= 0)
                 return new HttpStatusCodeResult(403, "Solo Coordinación puede remitir la no conformidad.");
+
+            if (codigoNoConformidad == 0 && codigoInforme > 0)
+                return RemitirInformeInsatisfactorioDcav(codigoInforme, usuarioId, rol);
 
             var nc = new NoConformidadDAO().ObtenerPorId(codigoNoConformidad);
             if (nc == null) return HttpNotFound();
@@ -4167,6 +4170,36 @@ namespace CapaPresentacion.Controllers
             return VolverAlResultadoNc(nc);
         }
 
+        private ActionResult RemitirInformeInsatisfactorioDcav(int codigoInforme, int usuarioId, string rol)
+        {
+            var informe = new InspeccionInformeDAO().ObtenerPorId(codigoInforme);
+            if (informe == null) return HttpNotFound();
+            var inspeccion = _inspeccionDAO.ObtenerPorId(informe.CodigoInspeccion);
+            if (inspeccion == null) return HttpNotFound();
+            if (!PuedeAccederInspeccion(inspeccion)) return new HttpStatusCodeResult(403);
+
+            try
+            {
+                var evidencia = ObtenerDisponibilidadPdfFirmadoInspectorDireccion(informe);
+                if (!evidencia.Disponible)
+                    TempData["Warning"] = evidencia.Mensaje;
+                else
+                {
+                    var remitida = new DocumentosFinalesWorkflowDAO().RemitirInformeInsatisfactorioDcav(
+                        inspeccion.CodigoSolicitud, informe, usuarioId, rol, ObtenerUrlBaseNc());
+                    TempData[remitida ? "success" : "Warning"] = remitida
+                        ? "Informe técnico insatisfactorio remitido a DCAV para firma."
+                        : "El informe cambió de estado o ya tiene una no conformidad. Revise el expediente.";
+                }
+            }
+            catch (Exception ex)
+            {
+                _logger.LogWarning("[NC_DCAV] No se pudo remitir el informe " + codigoInforme + ": " + ex.Message);
+                TempData["Error"] = "No se pudo remitir el informe a DCAV.";
+            }
+            return VolverAlResultadoNc(inspeccion.CodigoSolicitud);
+        }
+
         [HttpPost]
         [Authorize(Roles = "DIRCAV,DCAV,DirectorCertificacionesDcav")]
         [ValidateAntiForgeryToken]
@@ -4184,18 +4217,39 @@ namespace CapaPresentacion.Controllers
                 return VolverAlResultadoNc(nc);
             }
 
-            var origen = DescargarNcSegura(codigoNoConformidad, false) as FilePathResult;
             var certificado = Request.Files["certificadoDigital"];
-            if (origen == null || !EsCertificadoDigitalValido(certificado, out var mensajeCertificado)
+            if (!EsCertificadoDigitalValido(certificado, out var mensajeCertificado)
                 || string.IsNullOrWhiteSpace(passwordCertificado))
             {
-                TempData["Error"] = "Se requiere el PDF firmado por el inspector, el certificado digital de DCAV y su contraseña.";
+                TempData["Error"] = "Se requiere el certificado digital de DCAV y su contraseña.";
                 return VolverAlResultadoNc(nc);
             }
 
             string rutaFisica = null;
             try
             {
+                string rutaOrigen;
+                if (string.IsNullOrWhiteSpace(nc.RutaPdfFirmadoInspector))
+                {
+                    var informe = new InspeccionInformeDAO().ObtenerPorId(nc.CodigoInforme);
+                    if (informe == null || !string.Equals(nc.RutaPdf, informe.RutaDocumentoFirmado, StringComparison.Ordinal)
+                        || !string.Equals(nc.HashDocumento, informe.HashDocumento, StringComparison.Ordinal))
+                    {
+                        TempData["Warning"] = "El informe firmado cambió desde su remisión. Revise el expediente.";
+                        return VolverAlResultadoNc(nc);
+                    }
+                    var evidencia = ObtenerDisponibilidadPdfFirmadoInspectorDireccion(informe);
+                    rutaOrigen = evidencia.Disponible ? evidencia.RutaFisica : null;
+                }
+                else
+                    rutaOrigen = (DescargarNcSegura(codigoNoConformidad, false) as FilePathResult)?.FileName;
+
+                if (rutaOrigen == null)
+                {
+                    TempData["Error"] = "El PDF firmado por el inspector no está disponible.";
+                    return VolverAlResultadoNc(nc);
+                }
+
                 byte[] certificadoBytes;
                 using (var ms = new MemoryStream())
                 {
@@ -4204,7 +4258,7 @@ namespace CapaPresentacion.Controllers
                 }
 
                 var usuario = UsuarioDAO.ObtenerPorId(usuarioId);
-                var firma = _firmaDigitalService.FirmarPdf(System.IO.File.ReadAllBytes(origen.FileName),
+                var firma = _firmaDigitalService.FirmarPdf(System.IO.File.ReadAllBytes(rutaOrigen),
                     certificadoBytes, passwordCertificado, usuario?.NombreCompleto ?? ObtenerUsuarioActual(),
                     "Firma institucional de la No Conformidad", "Sistema AOCR DGAC", "NC_DCAV");
                 if (!firma.Exitoso)
@@ -4248,7 +4302,12 @@ namespace CapaPresentacion.Controllers
 
         private RedirectResult VolverAlResultadoNc(NoConformidad nc)
         {
-            return Redirect(Url.Action("Detalle", "SolicitudAOCR", new { id = nc.CodigoSolicitud }) + "#hallazgos-inspeccion");
+            return VolverAlResultadoNc(nc.CodigoSolicitud);
+        }
+
+        private RedirectResult VolverAlResultadoNc(int solicitudId)
+        {
+            return Redirect(Url.Action("Detalle", "SolicitudAOCR", new { id = solicitudId }) + "#hallazgos-inspeccion");
         }
 
         [HttpPost]

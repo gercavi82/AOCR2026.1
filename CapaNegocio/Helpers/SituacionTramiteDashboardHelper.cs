@@ -13,6 +13,7 @@ namespace CapaNegocio.Helpers
         public string Situacion { get; set; }
         public string Responsable { get; set; }
         public bool PendienteRevisionFinalCoordinacion { get; set; }
+        public HallazgoInspeccionFirmado HallazgoPendienteCoordinacion { get; set; }
     }
 
     public static class SituacionTramiteDashboardHelper
@@ -110,8 +111,17 @@ namespace CapaNegocio.Helpers
         public static SituacionTramiteDashboard ResolverSituacionHallazgos(IEnumerable<HallazgoInspeccionFirmado> hallazgos)
         {
             var vigentes = hallazgos.Where(h => !h.TieneNuevaInspeccion).ToList();
-            if (vigentes.Any(NoConformidadPendienteCoordinacion))
-                return new SituacionTramiteDashboard { Etapa = 4, Responsable = "COORDINADOR", Situacion = "No conformidad pendiente de revisión por Coordinación" };
+            var pendiente = vigentes.FirstOrDefault(NoConformidadPendienteCoordinacion)
+                ?? vigentes.FirstOrDefault(h => h.PuedeRemitirInformeFirmado);
+            if (pendiente != null)
+                return new SituacionTramiteDashboard
+                {
+                    Etapa = 4,
+                    Responsable = "COORDINADOR",
+                    Situacion = pendiente.PuedeRemitirInformeFirmado ? "Informe insatisfactorio pendiente de remisión a DCAV"
+                        : "No conformidad pendiente de revisión por Coordinación",
+                    HallazgoPendienteCoordinacion = pendiente
+                };
 
             var etapas = vigentes.Select(h => new { Estado = ClaveEstado(h.EstadoNoConformidad), Ruta = ClaveEstado(h.RutaNoConformidad) })
                 .ToList();
