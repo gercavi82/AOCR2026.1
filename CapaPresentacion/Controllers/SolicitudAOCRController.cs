@@ -221,8 +221,7 @@ namespace CapaPresentacion.Controllers
 
                 var permisos = SidebarPermissionHelper.Resolve(Session["Rol"] as string ?? string.Empty, Session["RolesRaw"] ?? Session["Roles"]);
                 var solicitudesConHallazgos = permisos.EsSolicitanteORT
-                    ? new HashSet<int>(new InspeccionInformeDAO().ListarHallazgosFirmados(solicitudes.Select(s => s.CodigoSolicitud).ToArray())
-                        .Where(h => NoConformidad.EstaLiberadaAlRt(h.EstadoNoConformidad))
+                    ? new HashSet<int>(new InspeccionInformeDAO().ListarHallazgosLiberadosAlRt(solicitudes.Select(s => s.CodigoSolicitud).ToArray())
                         .Select(h => h.CodigoSolicitud))
                     : new HashSet<int>();
 
@@ -5434,15 +5433,14 @@ namespace CapaPresentacion.Controllers
             ViewBag.PuedeSubirDocumentosRt = false;
             var permisosCargaRt = SidebarPermissionHelper.Resolve(
                 Session["Rol"] as string ?? string.Empty, Session["RolesRaw"] ?? Session["Roles"]);
-            var puedeConsultarHallazgos = permisosCargaRt.EsSolicitanteORT
-                || permisosCargaRt.EsCoordinadorRol || permisosCargaRt.EsAdministrador || permisosCargaRt.EsDcavRol;
-            var hallazgosFirmados = puedeConsultarHallazgos
-                ? new InspeccionInformeDAO().ListarHallazgosFirmados(new[] { id })
-                : new List<HallazgoInspeccionFirmado>();
+            var puedeConsultarHallazgosInstitucionales = permisosCargaRt.EsCoordinadorRol
+                || permisosCargaRt.EsAdministrador || permisosCargaRt.EsDcavRol;
+            var informeDaoHallazgos = new InspeccionInformeDAO();
             var hallazgosFirmadosRt = permisosCargaRt.EsSolicitanteORT
-                ? hallazgosFirmados.Where(h => NoConformidad.EstaLiberadaAlRt(h.EstadoNoConformidad)).ToList()
+                ? informeDaoHallazgos.ListarHallazgosLiberadosAlRt(new[] { id })
                 : new List<HallazgoInspeccionFirmado>();
-            ViewBag.HallazgosInspeccionFirmados = permisosCargaRt.EsSolicitanteORT ? hallazgosFirmadosRt : hallazgosFirmados;
+            ViewBag.HallazgosInspeccionFirmados = puedeConsultarHallazgosInstitucionales && !permisosCargaRt.EsSolicitanteORT
+                ? informeDaoHallazgos.ListarHallazgosFirmados(new[] { id }) : hallazgosFirmadosRt;
             if (!procesoCerradoOperativamente && permisosCargaRt.EsSolicitanteORT)
             {
                 var contextoCargaRt = CrearContextoAutorizacionAocr();

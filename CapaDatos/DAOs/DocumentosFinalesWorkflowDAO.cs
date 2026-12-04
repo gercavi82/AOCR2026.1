@@ -150,6 +150,14 @@ WHERE codigo_informe=@informe);", cn, tx))
                 {
                     EnsureSchema(cn, tx);
                     LockSolicitud(cn, tx, nc.CodigoSolicitud);
+                    if (firma)
+                    {
+                        using (var schema = new NpgsqlCommand(@"ALTER TABLE public.aocr_tbnoconformidad
+ADD COLUMN IF NOT EXISTS ruta_pdf_firmado_dcav VARCHAR(500),
+ADD COLUMN IF NOT EXISTS fecha_firma_dcav TIMESTAMP,
+ADD COLUMN IF NOT EXISTS usuario_firma_dcav INTEGER;", cn, tx))
+                            schema.ExecuteNonQuery();
+                    }
                     var sql = @"UPDATE public.aocr_tbnoconformidad n SET estado=@nuevo, updated_at=NOW()"
                         + (firma ? @", ruta_pdf_firmado_dcav=@ruta, fecha_firma_dcav=NOW(), usuario_firma_dcav=@usuario,
                             fecha_notificacion_rt=NOW(), hash_documento=@hash" : "") + @"
@@ -208,11 +216,17 @@ FROM public.aocr_tbsolicitud WHERE codigo_solicitud=@solicitud;", cn, tx))
             }
             RegistrarEvento(cn, tx, key, evento, nc.CodigoSolicitud, nc.CodigoInspeccion, usuarioId, rol, anterior, nuevo, mensaje);
             if (firma)
-                NotificarAvanceRt(cn, tx, nc.CodigoSolicitud, key, mensaje, "AOCR - No conformidad firmada por DCAV", baseUrl);
+            {
+                var rt = ResolverRt(cn, tx, nc.CodigoSolicitud, permitirSinCorreo: true);
+                if (rt == null) throw new InvalidOperationException("La solicitud no tiene un RT activo para recibir la no conformidad.");
+                EncolarAviso(cn, tx, rt, nc.CodigoSolicitud, key, mensaje,
+                    "/SolicitudAOCR/Detalle/" + nc.CodigoSolicitud + "#hallazgo-" + nc.CodigoInforme,
+                    baseUrl, "AOCR - No conformidad firmada por DCAV", key);
+            }
             else
                 foreach (var destinatario in ResolverDestinatarios(cn, tx, AocrRolesInstitucionales.DcavSqlTokens))
                     EncolarAviso(cn, tx, destinatario, nc.CodigoSolicitud, key, mensaje,
-                        "/SolicitudAOCR/Detalle/" + nc.CodigoSolicitud + "#hallazgos-inspeccion", baseUrl, "AOCR - No conformidad pendiente de firma DCAV");
+                        "/SolicitudAOCR/Detalle/" + nc.CodigoSolicitud + "#hallazgos-inspeccion", baseUrl, "AOCR - No conformidad pendiente de firma DCAV", key);
         }
 
         public DocumentosFinalesResultado RevisarPaqueteCoordinador(int solicitudId, int inspeccionId, int usuarioId, string rol, long versionEsperada, bool devolver, string observacion, string baseUrl)
@@ -340,11 +354,13 @@ OR (@requiere_aprobacion AND UPPER(COALESCE(r.estado_informe,'')) NOT IN (
             }
         }
 
-        private static void EncolarAviso(NpgsqlConnection cn,NpgsqlTransaction tx,Destinatario d,int solicitudId,string key,string mensaje,string url,string baseUrl,string asunto = null)
+        private static void EncolarAviso(NpgsqlConnection cn,NpgsqlTransaction tx,Destinatario d,int solicitudId,string key,string mensaje,string url,string baseUrl,string asunto = null, string correlacionCorreo = null)
         {
-            bool duplicado;
-            var enlace=string.IsNullOrWhiteSpace(baseUrl)?"<p>Puede consultar el avance ingresando al sistema AOCR.</p>":"<p><a href=\""+Html(CombinarUrl(baseUrl,url))+"\">Consultar expediente</a></p>";
-            new EmailQueueService().EncolarConAdjuntosEnTransaccion(cn,tx,new EmailQueueItem {Para=d.Email,ParaNombre=d.Nombre,Asunto=asunto ?? "Sistema AOCR - avance del trámite",Cuerpo="<p>"+Html(mensaje)+"</p>"+enlace,Estado=EstadoEmail.Pendiente,SolicitudId=solicitudId,EventKey=key+":"+d.UsuarioId,TipoNotificacion="AVANCE_AOCR",CorrelationId="AVANCE-"+solicitudId,EsHtml=true,MaxIntentos=5},null,out duplicado);
+            if (EmailValido(d.Email))
+            {
+                var enlace=string.IsNullOrWhiteSpace(baseUrl)?"<p>Puede consultar el avance ingresando al sistema AOCR.</p>":"<p><a href=\""+Html(CombinarUrl(baseUrl,url))+"\">Consultar expediente</a></p>";
+                new EmailQueueService().EncolarConAdjuntosEnTransaccion(cn,tx,new EmailQueueItem {Para=d.Email,ParaNombre=d.Nombre,Asunto=asunto ?? "Sistema AOCR - avance del trámite",Cuerpo="<p>"+Html(mensaje)+"</p>"+enlace,Estado=EstadoEmail.Pendiente,SolicitudId=solicitudId,EventKey=key+":"+d.UsuarioId,TipoNotificacion="AVANCE_AOCR",CorrelationId=correlacionCorreo ?? "AVANCE-"+solicitudId,EsHtml=true,MaxIntentos=5},null,out _);
+            }
             InsertarNotificacionInterna(cn,tx,d.UsuarioId,"AVANCE_AOCR",asunto ?? "Avance del trámite AOCR",mensaje,url,key+":"+d.UsuarioId+":INTERNA",solicitudId);
         }
 
@@ -863,7 +879,7 @@ AND COALESCE(ur.activo,TRUE)=TRUE AND COALESCE(r.activo,TRUE)=TRUE AND COALESCE(
             return result.Where(x=>x.UsuarioId>0).GroupBy(x=>x.UsuarioId).Select(x=>x.First()).ToList();
         }
 
-        private static Destinatario ResolverRt(NpgsqlConnection cn, NpgsqlTransaction tx, int solicitudId)
+        private static Destinatario ResolverRt(NpgsqlConnection cn, NpgsqlTransaction tx, int solicitudId, bool permitirSinCorreo = false)
         {
             const string sql = @"SELECT u.idusuario,TRIM(u.correo) correo,TRIM(COALESCE(u.nombreusuario,'')||' '||COALESCE(u.apellidousuario,'')) nombre
 FROM public.aocr_tbsolicitud s JOIN public.usuario u ON u.idusuario=s.codigo_usuario
@@ -875,7 +891,8 @@ WHERE s.codigo_solicitud=@solicitud AND COALESCE(u.estadoactividad::text,'1')='1
                 {
                     if (!rd.Read()) return null;
                     var email=S(rd,"correo");
-                    return EmailValido(email) ? new Destinatario { UsuarioId=I(rd,"idusuario"),Email=email,Nombre=S(rd,"nombre") } : null;
+                    return permitirSinCorreo || EmailValido(email)
+                        ? new Destinatario { UsuarioId=I(rd,"idusuario"),Email=email,Nombre=S(rd,"nombre") } : null;
                 }
             }
         }

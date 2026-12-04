@@ -29,13 +29,13 @@
       <publishTime>07/31/2025 11:19:54</publishTime>
     </File>
     <File Include="bin/CapaDatos.dll">
-      <publishTime>12/03/2026 14:26:28</publishTime>
+      <publishTime>12/04/2026 09:18:29</publishTime>
     </File>
     <File Include="bin/CapaDatos.dll.config">
       <publishTime>06/23/2026 16:43:06</publishTime>
     </File>
     <File Include="bin/CapaDatos.pdb">
-      <publishTime>12/03/2026 14:26:28</publishTime>
+      <publishTime>12/04/2026 09:18:29</publishTime>
     </File>
     <File Include="bin/CapaModelo.dll">
       <publishTime>12/03/2026 14:26:27</publishTime>
@@ -44,19 +44,19 @@
       <publishTime>12/03/2026 14:26:27</publishTime>
     </File>
     <File Include="bin/CapaNegocio.dll">
-      <publishTime>12/03/2026 14:48:52</publishTime>
+      <publishTime>12/04/2026 09:18:30</publishTime>
     </File>
     <File Include="bin/CapaNegocio.dll.config">
       <publishTime>06/23/2026 16:43:06</publishTime>
     </File>
     <File Include="bin/CapaNegocio.pdb">
-      <publishTime>12/03/2026 14:48:52</publishTime>
+      <publishTime>12/04/2026 09:18:30</publishTime>
     </File>
     <File Include="bin/CapaPresentacion.dll">
-      <publishTime>12/03/2026 14:48:55</publishTime>
+      <publishTime>12/04/2026 09:18:33</publishTime>
     </File>
     <File Include="bin/CapaPresentacion.pdb">
-      <publishTime>12/03/2026 14:48:55</publishTime>
+      <publishTime>12/04/2026 09:18:33</publishTime>
     </File>
     <File Include="bin/ClassLibrary1.dll">
       <publishTime>12/02/2026 08:31:34</publishTime>
@@ -8264,7 +8264,7 @@
       <publishTime>06/05/2026 11:11:46</publishTime>
     </File>
     <File Include="Views/Inspeccion/Detalle.cshtml">
-      <publishTime>12/03/2026 11:10:21</publishTime>
+      <publishTime>12/04/2026 09:10:54</publishTime>
     </File>
     <File Include="Views/Inspeccion/DocumentosFinales.cshtml">
       <publishTime>09/04/2026 09:58:36</publishTime>
@@ -8540,7 +8540,7 @@
       <publishTime>07/14/2026 10:05:30</publishTime>
     </File>
     <File Include="Views/SolicitudAOCR/Detalle.cshtml">
-      <publishTime>12/03/2026 14:18:56</publishTime>
+      <publishTime>12/04/2026 09:12:37</publishTime>
     </File>
     <File Include="Views/SolicitudAOCR/FormularioEmisionAOCR.cshtml">
       <publishTime>06/05/2026 12:50:52</publishTime>
@@ -8636,7 +8636,7 @@
       <publishTime>01/28/2026 10:52:54</publishTime>
     </File>
     <File Include="Web.config">
-      <publishTime>12/03/2026 14:49:54</publishTime>
+      <publishTime>12/04/2026 09:19:33</publishTime>
     </File>
   </ItemGroup>
 </Project>

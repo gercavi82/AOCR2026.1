@@ -12,29 +12,40 @@ namespace CapaDatos.DAOs
     {
         public List<HallazgoInspeccionFirmado> ListarHallazgosFirmados(int[] solicitudes)
         {
+            return ListarHallazgos(solicitudes, false);
+        }
+
+        public List<HallazgoInspeccionFirmado> ListarHallazgosLiberadosAlRt(int[] solicitudes)
+        {
+            return ListarHallazgos(solicitudes, true);
+        }
+
+        private List<HallazgoInspeccionFirmado> ListarHallazgos(int[] solicitudes, bool paraRt)
+        {
             var hallazgos = new List<HallazgoInspeccionFirmado>();
             if (solicitudes.Length == 0) return hallazgos;
 
-            const string sql = @"WITH informes_vigentes AS (
-    SELECT DISTINCT ON (r.codigo_inspeccion, r.estacion_id)
+            const string sql = @"WITH informes AS (
+    SELECT
         i.codigo_solicitud, r.codigo_inspeccion, r.codigo_informe, r.estacion_id,
         r.resultado, r.finalizado, r.firmado_inspector, r.ruta_documento_firmado,
-        r.estado_informe, r.no_conformidades, r.observaciones, r.tipo_resultado_insatisfactorio, r.hash_documento
+        r.estado_informe, r.no_conformidades, r.observaciones, r.tipo_resultado_insatisfactorio, r.hash_documento,
+        ROW_NUMBER() OVER (PARTITION BY r.codigo_inspeccion, r.estacion_id ORDER BY r.version DESC, r.codigo_informe DESC) AS orden
     FROM public.aocr_tbinforme_inspeccion r
     JOIN public.aocr_tbinspeccion i ON i.codigo_inspeccion = r.codigo_inspeccion
     WHERE i.codigo_solicitud = ANY(@solicitudes)
-    ORDER BY r.codigo_inspeccion, r.estacion_id, r.version DESC, r.codigo_informe DESC
 )
 SELECT r.codigo_solicitud, r.codigo_informe,
     COALESCE(NULLIF(TRIM(e.estacion_codigo), ''), e.estacion_nombre, '') AS estacion,
-    COALESCE(NULLIF(TRIM(r.no_conformidades), ''), NULLIF(TRIM(nc.detalle), ''),
+    COALESCE(CASE WHEN @paraRt THEN NULLIF(TRIM(nc.detalle), '') END,
+        NULLIF(TRIM(r.no_conformidades), ''), NULLIF(TRIM(nc.detalle), ''),
         NULLIF(TRIM(r.observaciones), ''), '') AS hallazgos,
     COALESCE(nc.estado, ''), COALESCE(nc.tipo_ruta, ''), COALESCE(nc.tiene_nueva_inspeccion, FALSE),
     r.codigo_inspeccion, r.estacion_id, nc.codigo_no_conformidad,
     nc.codigo_no_conformidad IS NULL
         AND COALESCE(UPPER(TRIM(r.tipo_resultado_insatisfactorio)) IN ('SIN_INSPECCION', 'CON_INSPECCION'), FALSE)
         AND NULLIF(TRIM(r.hash_documento), '') IS NOT NULL
-FROM informes_vigentes r
+FROM informes r
 LEFT JOIN public.aocr_tbsolicitud_estacion e ON e.id = r.estacion_id AND e.solicitud_id = r.codigo_solicitud
 LEFT JOIN LATERAL (
     SELECT n.codigo_no_conformidad, n.estado, n.tipo_ruta, n.detalle, (to_jsonb(n)->>'codigo_inspeccion_nueva') IS NOT NULL
@@ -43,11 +54,12 @@ LEFT JOIN LATERAL (
     WHERE n.codigo_informe = r.codigo_informe AND n.codigo_solicitud = r.codigo_solicitud
     ORDER BY n.version DESC, n.codigo_no_conformidad DESC LIMIT 1
 ) nc ON TRUE
-WHERE r.finalizado AND r.firmado_inspector
+WHERE ((@paraRt AND nc.codigo_no_conformidad IS NOT NULL)
+    OR (NOT @paraRt AND r.orden = 1 AND r.finalizado AND r.firmado_inspector
     AND UPPER(TRIM(r.resultado)) = 'INSATISFACTORIO'
     AND NULLIF(TRIM(r.ruta_documento_firmado), '') IS NOT NULL
     AND UPPER(COALESCE(r.estado_informe, '')) NOT LIKE '%DEVUELT%'
-    AND UPPER(COALESCE(r.estado_informe, '')) NOT LIKE '%RECHAZ%'
+    AND UPPER(COALESCE(r.estado_informe, '')) NOT LIKE '%RECHAZ%'))
     AND UPPER(COALESCE(nc.estado, '')) <> 'CERRADA'
 ORDER BY r.codigo_informe;";
 
@@ -57,17 +69,21 @@ ORDER BY r.codigo_informe;";
                 cn.Open();
                 EnsureSchema(cn);
                 cmd.Parameters.AddWithValue("@solicitudes", solicitudes);
+                cmd.Parameters.AddWithValue("@paraRt", paraRt);
                 using (var rd = cmd.ExecuteReader())
                 {
                     while (rd.Read())
                     {
+                        var estadoNc = rd.GetString(4);
+                        if (paraRt && !NoConformidad.EstaLiberadaAlRt(estadoNc)) continue;
+
                         hallazgos.Add(new HallazgoInspeccionFirmado
                         {
                             CodigoSolicitud = rd.GetInt32(0),
                             CodigoInforme = rd.GetInt32(1),
                             Estacion = rd.GetString(2),
                             Hallazgos = rd.GetString(3),
-                            EstadoNoConformidad = rd.GetString(4),
+                            EstadoNoConformidad = estadoNc,
                             RutaNoConformidad = rd.GetString(5),
                             TieneNuevaInspeccion = rd.GetBoolean(6),
                             CodigoInspeccion = rd.GetInt32(7),

@@ -4279,7 +4279,7 @@ namespace CapaPresentacion.Controllers
                     return VolverAlResultadoNc(nc);
                 }
 
-                TempData["success"] = "No conformidad firmada por DCAV. La notificación al RT quedó en cola.";
+                TempData["success"] = "No conformidad firmada por DCAV y publicada en el expediente del RT.";
             }
             catch (InvalidOperationException ex)
             {

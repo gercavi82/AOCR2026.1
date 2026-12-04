@@ -1401,7 +1401,7 @@
                             var pendienteCoordinacion = hallazgo.CodigoNoConformidad.HasValue
                                 && CapaNegocio.Helpers.SituacionTramiteDashboardHelper.NoConformidadPendienteCoordinacion(hallazgo);
                             var textoNc = estadoNc == NoConformidad.PendienteFirmaDcav ? "No conformidad pendiente de firma de DCAV."
-                                : estadoNc == NoConformidad.FirmadaDcav ? "No conformidad firmada por DCAV. Notificación al RT encolada."
+                                : estadoNc == NoConformidad.FirmadaDcav ? "No conformidad firmada por DCAV y publicada en el expediente del RT."
                                 : pendienteCoordinacion ? "No conformidad pendiente de revisión por Coordinación."
                                 : hallazgo.PuedeRemitirInformeFirmado ? "Informe técnico firmado, pendiente de remisión por Coordinación."
                                 : estadoNc == "DEVUELTA_INSPECTOR" ? "No conformidad devuelta al inspector."

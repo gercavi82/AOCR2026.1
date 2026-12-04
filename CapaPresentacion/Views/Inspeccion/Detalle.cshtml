@@ -3403,7 +3403,10 @@
         @{ var ncSubsanacion = informeTecnico != null
                ? new CapaDatos.DAOs.NoConformidadDAO().ObtenerUltimaPorInforme(informeTecnico.CodigoInforme)
                : null;
-           var documentosGate3 = ncSubsanacion != null
+           var revisarSubsanacionNc = ncSubsanacion != null
+               && (ncSubsanacion.Estado == "SUBSANADA_RT" || ncSubsanacion.Estado == "EN_REVISION_INSPECTOR" || ncSubsanacion.Estado == "SUBSANACION_DEVUELTA")
+               && (User.IsInRole("Inspector") || User.IsInRole("Administrador"));
+           var documentosGate3 = revisarSubsanacionNc
                ? new CapaDatos.DAOs.TrazabilidadDAO().ObtenerDocumentosSubsanacionPorSolicitud(Model.CodigoSolicitud)
                    .Where(d => d.CodigoNoConformidad == ncSubsanacion.CodigoNoConformidad).ToList()
                : new List<CapaDatos.Entidades.DocumentoSubsanacionRegistro>();
@@ -3412,7 +3415,7 @@
                    !documentosGate3.Any(s => s.CodigoDocumentoOrigen == d.CodigoDocumentoNuevaVersion))
                .ToList();
            var todosGate3Aceptados = documentosGate3Vigentes.Any() && documentosGate3Vigentes.All(d => d.DecisionInspector == "ACEPTADO_SUBSANACION"); }
-        @if (ncSubsanacion != null && (ncSubsanacion.Estado == "SUBSANADA_RT" || ncSubsanacion.Estado == "EN_REVISION_INSPECTOR" || ncSubsanacion.Estado == "SUBSANACION_DEVUELTA") && (User.IsInRole("Inspector") || User.IsInRole("Administrador")))
+        @if (revisarSubsanacionNc)
         {
             <div class="card mb-4 border-info shadow-sm">
                 <div class="card-header bg-info text-white d-flex align-items-center">

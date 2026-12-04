@@ -114,7 +114,7 @@ namespace CapaDatos.DAOs
                         ds.comentario_inspector,
                         ds.codigo_usuario_revision,
                         ds.fecha_revision,
-                        COALESCE(u.nombres || ' ' || u.apellidos, u.usuario, 'RT') AS usuario_nombre,
+                        COALESCE(NULLIF(TRIM(CONCAT_WS(' ', u.nombreusuario, u.apellidousuario)), ''), 'RT') AS usuario_nombre,
                         s.observacion        AS observacion_motivo,
                         s.fecha_solicitud    AS fecha_subsanacion
                     FROM aocr_tbdocumento_subsanacion ds
