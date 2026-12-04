@@ -4267,9 +4267,11 @@ namespace CapaPresentacion.Controllers
                     return VolverAlResultadoNc(nc);
                 }
 
-                var ruta = $"~/App_Data/NoConformidades/NC_{nc.CodigoNoConformidad}_DCAV_{Guid.NewGuid():N}.pdf";
-                rutaFisica = Server.MapPath(ruta);
-                Directory.CreateDirectory(Path.GetDirectoryName(rutaFisica));
+                var nombrePdf = $"NC_{nc.CodigoNoConformidad}_DCAV_{Guid.NewGuid():N}.pdf";
+                var carpetaPdf = ObtenerDirectorioFisicoStorage(CARPETA_STORAGE_INFORMES_TECNICOS_FIRMADOS);
+                var ruta = ConstruirRutaStorage(CARPETA_STORAGE_INFORMES_TECNICOS_FIRMADOS, nombrePdf);
+                Directory.CreateDirectory(carpetaPdf);
+                rutaFisica = Path.Combine(carpetaPdf, nombrePdf);
                 System.IO.File.WriteAllBytes(rutaFisica, firma.PdfFirmado);
                 if (!new DocumentosFinalesWorkflowDAO().FirmarNoConformidadDcav(nc, usuarioId, ObtenerRolActual(),
                     ObtenerUrlBaseNc(), ruta, firma.HashSha256))
