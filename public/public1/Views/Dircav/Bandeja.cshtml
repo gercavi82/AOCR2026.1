@@ -1,6 +1,7 @@
 ﻿@using CapaModelo
 @using CapaModelo.Common
 @using CapaNegocio.Services
+@using CapaPresentacion.Models
 @{
     ViewBag.Title = "Bandeja Institucional DIRCAV";
     Layout = "~/Views/Shared/_LayoutAOCR.cshtml";
@@ -55,7 +56,7 @@
         </li>
         <li class="nav-item">
             <a class="nav-link @(activeTab == "no-conformidades" ? "active fw-bold" : "")" href="@Url.Action("Bandeja", "Dircav", new { tab = "no-conformidades" })">
-                <i class="fas fa-file-signature me-1"></i>No conformidades por firmar
+                <i class="fas fa-file-signature me-1"></i>No conformidades
             </a>
         </li>
         <li class="nav-item">
@@ -211,23 +212,25 @@
             }
             else if (activeTab == "no-conformidades")
             {
-                var pendientes = ViewBag.NoConformidadesPendientes as IList<CapaPresentacion.Models.DashboardInspeccionNcItemViewModel>;
-                if (pendientes == null || pendientes.Count == 0)
+                var noConformidades = ViewBag.NoConformidadesDcav as IList<DashboardInspeccionNcItemViewModel>;
+                if (noConformidades == null || noConformidades.Count == 0)
                 {
-                    <p class="p-3 mb-0">Sin no conformidades pendientes de firma.</p>
+                    <p class="p-3 mb-0">Sin no conformidades vigentes remitidas al DCAV.</p>
                 }
                 else
                 {
                     <table class="table table-hover mb-0 align-middle">
-                        <thead><tr><th>Expediente</th><th>Compañía</th><th>Estación</th><th>Acción</th></tr></thead>
+                        <thead><tr><th>Expediente</th><th>Compañía</th><th>Estación</th><th>Motivo</th><th>Estado</th><th>Acción</th></tr></thead>
                         <tbody>
-                            @foreach (var pendiente in pendientes)
+                            @foreach (var nc in noConformidades)
                             {
                                 <tr>
-                                    <td>@pendiente.NumeroSolicitud</td>
-                                    <td>@pendiente.Compania</td>
-                                    <td>@pendiente.TipoNc</td>
-                                    <td><a class="btn btn-sm btn-primary" href="@pendiente.UrlAccion">Revisar y firmar</a></td>
+                                    <td>@nc.NumeroSolicitud</td>
+                                    <td>@nc.Compania</td>
+                                    <td>@nc.TipoNc</td>
+                                    <td>@nc.Descripcion</td>
+                                    <td>@nc.Estado</td>
+                                    <td><a class="btn btn-sm btn-primary" href="@nc.UrlAccion">@nc.TextoAccion</a></td>
                                 </tr>
                             }
                         </tbody>

@@ -105,6 +105,7 @@ namespace CapaPresentacion.Models
 
     public class SubsanacionViewModel
     {
+        public CapaModelo.NoConformidad NoConformidadEvidencia { get; set; }
         public int CodigoSolicitud { get; set; }
         public string NumeroSolicitud { get; set; }
         public string Compania { get; set; }

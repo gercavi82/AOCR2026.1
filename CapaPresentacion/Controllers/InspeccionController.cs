@@ -4404,7 +4404,7 @@ namespace CapaPresentacion.Controllers
         [Authorize(Roles = ROL_INSPECTOR + "," + ROL_ADMIN)]
         [ValidateAntiForgeryToken]
         public ActionResult RevisarDocumentoSubsanado(int codigoNoConformidad, int codigoInspeccion,
-            int codigoDocumento, string decision, string comentario)
+            int codigoDocumento, string decision, string comentario, bool evidenciaNc = false)
         {
             var ncDao = new NoConformidadDAO();
             var nc = ncDao.ObtenerPorId(codigoNoConformidad);
@@ -4423,7 +4423,7 @@ namespace CapaPresentacion.Controllers
             }
 
             if (!ncDao.RegistrarDecisionDocumentoSubsanado(codigoNoConformidad, codigoDocumento, aceptar,
-                comentario, ObtenerCodigoUsuario()))
+                comentario, ObtenerCodigoUsuario(), evidenciaNc))
                 return new HttpStatusCodeResult(409, "El documento o la NC cambiaron de estado antes de registrar la decisión.");
 
             if (rechazar)
@@ -4432,7 +4432,7 @@ namespace CapaPresentacion.Controllers
                 if (solicitud != null && solicitud.CodigoUsuario > 0)
                     NotificacionBL.EnviarNotificacion(solicitud.CodigoUsuario,
                         "Documento de subsanación rechazado", comentario.Trim(), "WARNING",
-                        Url.Action("Subsanar", "SolicitudAOCR", new { id = solicitud.CodigoSolicitud }),
+                        Url.Action("Subsanar", "SolicitudAOCR", new { id = solicitud.CodigoSolicitud, codigoNoConformidad }),
                         "NO_CONFORMIDAD", codigoNoConformidad, "NO_CONFORMIDAD");
                 TempData["Warning"] = "Documento rechazado. El RT fue notificado y puede cargar una nueva versión.";
             }

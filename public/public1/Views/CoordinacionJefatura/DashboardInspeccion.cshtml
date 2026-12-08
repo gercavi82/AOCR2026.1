@@ -1337,7 +1337,13 @@
                                             }
                                         </td>
                                         <td>@item.Inspector</td>
-                                        <td>@item.SituacionTramite</td>
+                                        <td>
+                                            @item.SituacionTramite
+                                            @if (item.TieneHallazgosFirmados)
+                                            {
+                                                <a class="d-block small" href="@(item.UrlDetalle + "#hallazgos-inspeccion")">Ver hallazgos</a>
+                                            }
+                                        </td>
                                         <td>@item.UsuarioActual</td>
                                         <td>
                                             <div class="di3-sigs-inline">
@@ -1453,6 +1459,7 @@
                                 <tr>
                                     <th>N° Solicitud</th>
                                     <th>Tipo</th>
+                                    <th>Motivo</th>
                                     <th>Estado</th>
                                     <th>Responsable</th>
                                     <th class="text-end">Acción</th>
@@ -1468,6 +1475,7 @@
                                             <div class="text-muted" style="font-size:.72rem;">@item.Compania</div>
                                         </td>
                                         <td>@item.TipoNc</td>
+                                        <td>@item.Descripcion</td>
                                         <td><span class="@badge.CssClass">@badge.Text</span></td>
                                         <td>@item.Responsable</td>
                                         <td class="text-end">

@@ -243,6 +243,8 @@
         ViewBag.TieneNcSinInspeccion != null && (bool)ViewBag.TieneNcSinInspeccion &&
         esPropietario &&
         !procesoCerradoOperativamente;
+    var hallazgosFirmados = ViewBag.HallazgosInspeccionFirmados as IList<CapaModelo.HallazgoInspeccionFirmado>;
+    var rtConsultaDocumentacionInicial = permisosRolActivo.EsSolicitanteORT && hallazgosFirmados != null && hallazgosFirmados.Any();
     var puedePrepararCondicionesModificacion =
         !procesoCerradoOperativamente &&
         esSolicitudModificacion &&
@@ -1306,7 +1308,16 @@
         </div>
     }
 
-    @if (!puedeSubsanar && (puedeCompletarInformacionRt || puedeSubirDocumentosRt))
+    @if (rtConsultaDocumentacionInicial)
+    {
+        <div class="card aocr-detail-card mb-3">
+            <div class="card-body p-4">
+                <h5>Documentación inicial de la solicitud</h5>
+                <a class="btn btn-outline-primary" href="@Url.Action("Lista", "Documento", new { solicitudId = Model.CodigoSolicitud, modo = "ver", origen = "consulta-bloqueados" })">Consultar documentación inicial</a>
+            </div>
+        </div>
+    }
+    else if (!puedeSubsanar && (puedeCompletarInformacionRt || puedeSubirDocumentosRt))
     {
         <div class="card aocr-detail-card mb-3" id="rtCargaInformacion">
             <div class="card-body p-4">
@@ -1378,7 +1389,6 @@
         </div>
     </div>
 
-    @{ var hallazgosFirmados = ViewBag.HallazgosInspeccionFirmados as IList<CapaModelo.HallazgoInspeccionFirmado>; }
     @if (hallazgosFirmados != null && hallazgosFirmados.Count > 0)
     {
         var esRevisionCoordinacion = permisosRolActivo.EsCoordinadorRol || permisosRolActivo.EsAdministrador;
@@ -1397,11 +1407,12 @@
                         @if (esRevisionCoordinacion || permisosRolActivo.EsDcavRol)
                         {
                             var estadoNc = (hallazgo.EstadoNoConformidad ?? string.Empty).Trim().ToUpperInvariant();
+                            var firmadaPorDcav = estadoNc == NoConformidad.FirmadaDcav;
                             var pendienteFirmaInspector = estadoNc == "" || estadoNc == "BORRADOR" || estadoNc == "GENERADA" || estadoNc == "DEVUELTA_INSPECTOR";
                             var pendienteCoordinacion = hallazgo.CodigoNoConformidad.HasValue
                                 && CapaNegocio.Helpers.SituacionTramiteDashboardHelper.NoConformidadPendienteCoordinacion(hallazgo);
-                            var textoNc = estadoNc == NoConformidad.PendienteFirmaDcav ? "No conformidad pendiente de firma de DCAV."
-                                : estadoNc == NoConformidad.FirmadaDcav ? "No conformidad firmada por DCAV y publicada en el expediente del RT."
+                            var textoNc = estadoNc == NoConformidad.PendienteFirmaDcav ? "No conformidad enviada al DCAV. Pendiente de firma."
+                                : firmadaPorDcav ? "Firma del DCAV registrada. La no conformidad está disponible en el expediente del RT."
                                 : pendienteCoordinacion ? "No conformidad pendiente de revisión por Coordinación."
                                 : hallazgo.PuedeRemitirInformeFirmado ? "Informe técnico firmado, pendiente de remisión por Coordinación."
                                 : estadoNc == "DEVUELTA_INSPECTOR" ? "No conformidad devuelta al inspector."
@@ -1410,11 +1421,15 @@
                                     ? "No conformidad pendiente de firma del inspector."
                                     : "Consulte el estado de la no conformidad en el detalle de la inspección.";
                             <p class="mt-2 mb-2 fw-semibold">@textoNc</p>
+                            if (firmadaPorDcav && !hallazgo.TieneNuevaInspeccion && hallazgo.RutaNoConformidad == "SIN_INSPECCION")
+                            {
+                                <p class="mb-2">El Representante Técnico debe cargar la evidencia de subsanación.</p>
+                            }
                             <a class="btn btn-sm btn-outline-primary" target="_blank" rel="noopener"
                                href="@Url.Action("VerInforme", "Inspeccion", new { id = hallazgo.CodigoInspeccion, codigoInforme = hallazgo.CodigoInforme, estacionId = hallazgo.EstacionId, soloFirmado = true })">Ver informe técnico firmado por el inspector</a>
                             if (hallazgo.CodigoNoConformidad.HasValue && (permisosRolActivo.EsCoordinadorRol || permisosRolActivo.EsDcavRol))
                             {
-                                <a class="btn btn-sm btn-outline-primary" target="_blank" rel="noopener" href="@Url.Action("DescargarNcCoordinador", "Inspeccion", new { codigoNoConformidad = hallazgo.CodigoNoConformidad })">Ver PDF de la no conformidad</a>
+                                <a class="btn btn-sm btn-outline-primary" target="_blank" rel="noopener" href="@Url.Action("DescargarNcCoordinador", "Inspeccion", new { codigoNoConformidad = hallazgo.CodigoNoConformidad })">@(firmadaPorDcav ? "Ver no conformidad firmada por DCAV" : "Ver PDF de la no conformidad")</a>
                             }
                             if (pendienteCoordinacion && permisosRolActivo.EsCoordinadorRol)
                             {
@@ -1422,7 +1437,7 @@
                                 {
                                     @Html.AntiForgeryToken()
                                     @Html.Hidden("codigoNoConformidad", hallazgo.CodigoNoConformidad)
-                                    <button type="submit" class="btn btn-sm btn-success btn-prevenir-doble">Enviar a DCAV para firma</button>
+                                    <button type="submit" class="btn btn-sm btn-success btn-prevenir-doble">Enviar al DCAV para firma</button>
                                 }
                                 <a class="btn btn-sm btn-outline-secondary" href="@(Url.Action("Detalle", "Inspeccion", new { id = hallazgo.CodigoInspeccion, estacionId = hallazgo.EstacionId, codigoInforme = hallazgo.CodigoInforme }) + "#revision-no-conformidad")">Revisar o devolver</a>
                             }
@@ -1432,12 +1447,12 @@
                                 {
                                     @Html.AntiForgeryToken()
                                     @Html.Hidden("codigoInforme", hallazgo.CodigoInforme)
-                                    <button type="submit" class="btn btn-sm btn-success btn-prevenir-doble">Enviar a DCAV para firma</button>
+                                    <button type="submit" class="btn btn-sm btn-success btn-prevenir-doble">Enviar al DCAV para firma</button>
                                 }
                             }
                             else if (pendienteFirmaInspector && permisosRolActivo.EsCoordinadorRol)
                             {
-                                <button type="button" class="btn btn-sm btn-success" disabled aria-describedby="envio-dcav-pendiente-@hallazgo.CodigoInforme">Enviar a DCAV para firma</button>
+                                <button type="button" class="btn btn-sm btn-success" disabled aria-describedby="envio-dcav-pendiente-@hallazgo.CodigoInforme">Enviar al DCAV para firma</button>
                                 <p class="small text-muted mt-2 mb-0" id="envio-dcav-pendiente-@hallazgo.CodigoInforme">Se habilita cuando el inspector firma la no conformidad.</p>
                             }
                             if (estadoNc == NoConformidad.PendienteFirmaDcav && permisosRolActivo.EsDcavRol)
@@ -1446,6 +1461,7 @@
                                 {
                                     @Html.AntiForgeryToken()
                                     @Html.Hidden("codigoNoConformidad", hallazgo.CodigoNoConformidad)
+                                    <h4 class="h6">Firma de la no conformidad por el DCAV</h4>
                                     <label class="form-label d-block">Certificado digital (.p12 o .pfx)
                                         <input type="file" class="form-control" name="certificadoDigital" accept=".p12,.pfx" required />
                                     </label>
@@ -1459,6 +1475,13 @@
                         else if (permisosRolActivo.EsSolicitanteORT && hallazgo.CodigoNoConformidad.HasValue)
                         {
                             <a class="btn btn-sm btn-outline-primary" href="@Url.Action("DescargarNcRt", "RT", new { codigoNoConformidad = hallazgo.CodigoNoConformidad })">Descargar no conformidad firmada</a>
+                            if (puedeRtSubsanarNc && hallazgo.RutaNoConformidad == "SIN_INSPECCION"
+                                && (hallazgo.EstadoNoConformidad == NoConformidad.FirmadaDcav
+                                    || hallazgo.EstadoNoConformidad == "FIRMADA_COORDINADOR" || hallazgo.EstadoNoConformidad == "EN_SUBSANACION"
+                                    || hallazgo.EstadoNoConformidad == "SUBSANACION_DEVUELTA"))
+                            {
+                                <a class="btn btn-sm btn-success" href="@Url.Action("Subsanar", "SolicitudAOCR", new { id = Model.CodigoSolicitud, codigoNoConformidad = hallazgo.CodigoNoConformidad })">Cargar documento actualizado</a>
+                            }
                         }
                     </div>
                 }
@@ -2309,7 +2332,7 @@
         </div>
     }
 
-    @if (puedeRtSubsanarNc)
+    @if (puedeRtSubsanarNc && !rtConsultaDocumentacionInicial)
     {
         <div class="card aocr-detail-card aocr-review-card warning mb-4">
             <div class="card-body p-4 d-flex flex-column flex-lg-row justify-content-between align-items-lg-center gap-3">
@@ -3033,4 +3056,12 @@
     </script>
 }
 
+@if (ViewBag.PuedeRevisarPaqueteFinal == true)
+{
+    <div class="mb-3">
+        <a class="btn btn-primary" href="@(Url.Action("Index", "FirmaAocr", new { solicitudId = Model.CodigoSolicitud }) + "#revision-paquete-final")">
+            Revisar documentos finales y enviar al DCAV
+        </a>
+    </div>
+}
 @Html.Partial("~/Views/Shared/_SeguimientoFinalAOCR.cshtml",Model.CodigoSolicitud)

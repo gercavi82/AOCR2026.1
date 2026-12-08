@@ -4798,7 +4798,7 @@ namespace CapaPresentacion.Controllers
                 || normalizado == "SUBSANACION_DEVUELTA";
         }
 
-        public ActionResult Subsanar(int id)
+        public ActionResult Subsanar(int id, int? codigoNoConformidad = null)
         {
             var solicitud = _solicitudDAO.ObtenerPorId(id);
             if (solicitud == null) return HttpNotFound();
@@ -4816,6 +4816,7 @@ namespace CapaPresentacion.Controllers
             var estadoActual = EstadoSolicitud.Normalizar(solicitud.Estado);
             var ncSubsanable = new NoConformidadDAO().ListarPorSolicitud(id)
                 .Where(nc => nc != null && string.Equals(nc.TipoRuta, "SIN_INSPECCION", StringComparison.OrdinalIgnoreCase))
+                .Where(nc => !codigoNoConformidad.HasValue || nc.CodigoNoConformidad == codigoNoConformidad.Value)
                 .OrderByDescending(nc => nc.Version).ThenByDescending(nc => nc.CodigoNoConformidad)
                 .FirstOrDefault();
             var estadoNcSubsanable = ncSubsanable != null && EsEstadoNcHabilitadoParaCargaIndividual(ncSubsanable.Estado);
@@ -4873,6 +4874,8 @@ namespace CapaPresentacion.Controllers
                 FechaSolicitud = solicitud.FechaSolicitud,
                 Estado = estadoActual,
                 InspectorNombre = inspectorNombre,
+                NoConformidadEvidencia = documentos.Count == 0 && estadoNcSubsanable && solicitud.CodigoUsuario == usuarioId
+                    ? ncSubsanable : null,
                 ObservacionesInspector = solicitud.Observaciones,
                 HistorialObservaciones = historialObs,
                 DocumentosObservados = documentos.Select(d => MapearDocumentoSubsanacionVm(d, revisionesDocumentales, true, todasLasVersiones)).ToList(),
@@ -4882,6 +4885,93 @@ namespace CapaPresentacion.Controllers
             };
 
             return View(vm);
+        }
+
+        [HttpPost]
+        [ValidateAntiForgeryToken]
+        public ActionResult EnviarEvidenciaNoConformidad(int codigoSolicitud, int codigoNoConformidad, HttpPostedFileBase archivoEvidencia)
+        {
+            if (!TryObtenerUsuarioActualId(out var usuarioId))
+                return RedirectToAction("Login", "Account");
+
+            var solicitud = _solicitudDAO.ObtenerPorId(codigoSolicitud);
+            if (solicitud == null) return HttpNotFound();
+            var permisos = SidebarPermissionHelper.Resolve(Session["Rol"] as string ?? string.Empty, Session["RolesRaw"] ?? Session["Roles"]);
+            if (!permisos.EsSolicitanteORT || solicitud.CodigoUsuario != usuarioId
+                || !RtCompaniaScope.FromSession(Session, usuarioId).SolicitudPerteneceAlScope(solicitud))
+                return new HttpStatusCodeResult(403);
+            if (TryRedirigirSiProcesoCerrado(solicitud, codigoSolicitud, out var salida)) return salida;
+
+            var ncDao = new NoConformidadDAO();
+            var nc = ncDao.ObtenerPorId(codigoNoConformidad);
+            if (nc == null || nc.CodigoSolicitud != codigoSolicitud) return HttpNotFound();
+            if (!string.Equals(nc.TipoRuta, "SIN_INSPECCION", StringComparison.OrdinalIgnoreCase)
+                || !EsEstadoNcHabilitadoParaCargaIndividual(nc.Estado))
+                return new HttpStatusCodeResult(409, "La no conformidad ya no admite una carga.");
+
+            var destino = new { id = codigoSolicitud, codigoNoConformidad };
+            if (ObtenerDocumentosPendientesSubsanacionParaSolicitud(codigoSolicitud).Any())
+            {
+                TempData["NotificacionMensaje"] = "Use la carga por documento para sustituir las versiones devueltas.";
+                return RedirectToAction("Subsanar", destino);
+            }
+
+            const string carpeta = "~/App_Data/Uploads/Inspecciones/SubsanacionesNC";
+            var opciones = new FileUploadOptions
+            {
+                BasePath = FileStorageHelper.GetPhysicalBasePath(carpeta),
+                Subfolder = codigoNoConformidad.ToString(),
+                AllowedExtensions = new[] { ".pdf" },
+                MaxSizeMb = TamanoMaximoDocumentoMb,
+                ValidateMagicBytes = true
+            };
+            if (!FileUploadService.TrySave(archivoEvidencia, opciones, out var guardado, out var error))
+            {
+                TempData["NotificacionMensaje"] = error;
+                return RedirectToAction("Subsanar", destino);
+            }
+
+            var ruta = carpeta + "/" + codigoNoConformidad + "/" + guardado.StoredName;
+            try
+            {
+                var hash = FileStorageHelper.ComputeSha256(FileStorageHelper.ResolvePhysicalPath(ruta));
+                var nombre = Path.GetFileName(archivoEvidencia.FileName);
+                if (!ncDao.RegistrarEvidenciaSubsanacionRt(codigoNoConformidad, codigoSolicitud, usuarioId,
+                    nombre, ruta, archivoEvidencia.ContentLength, hash))
+                {
+                    FileStorageHelper.DeleteFile(ruta);
+                    TempData["NotificacionMensaje"] = "El estado de la no conformidad cambió. Consulte el expediente.";
+                    return RedirectToAction("Detalle", new { id = codigoSolicitud });
+                }
+            }
+            catch (Exception ex)
+            {
+                _logger.LogError("[NC_EVIDENCIA] Error al registrar evidencia. NC=" + codigoNoConformidad + ": " + ex);
+                TempData["NotificacionMensaje"] = "No se pudo confirmar el envío. Consulte el estado de la no conformidad antes de reintentar.";
+                return RedirectToAction("Detalle", new { id = codigoSolicitud });
+            }
+
+            try
+            {
+                var informe = _inspeccionInformeDAO.ObtenerPorId(nc.CodigoInforme);
+                var inspectorEstacion = informe?.EstacionId != null
+                    ? new SolicitudEstacionDAO().ListarPorSolicitud(codigoSolicitud)
+                        .FirstOrDefault(e => e.Id == informe.EstacionId.Value)?.InspectorId : null;
+                var inspectorId = inspectorEstacion
+                    ?? new InspeccionDAO().ObtenerPorId(nc.CodigoInspeccion)?.CodigoInspector ?? solicitud.CodigoTecnico ?? 0;
+                if (inspectorId > 0)
+                    NotificacionBL.EnviarNotificacion(inspectorId, "Documento actualizado de no conformidad",
+                        "El RT envió un documento para revisar en la solicitud " + solicitud.NumeroSolicitud + ".",
+                        "INFO", Url.Action("Detalle", "Inspeccion", new { id = nc.CodigoInspeccion, estacionId = informe?.EstacionId }),
+                        "NO_CONFORMIDAD", codigoNoConformidad, "NO_CONFORMIDAD");
+            }
+            catch (Exception ex)
+            {
+                _logger.LogWarning("[NC_EVIDENCIA] No se pudo avisar al inspector. NC=" + codigoNoConformidad + ": " + ex.Message);
+            }
+
+            TempData["Success"] = "Documento enviado para revisión del inspector.";
+            return Redirect(Url.Action("Detalle", new { id = codigoSolicitud }) + "#hallazgo-" + nc.CodigoInforme);
         }
 
         // =========================================================
@@ -5433,6 +5523,8 @@ namespace CapaPresentacion.Controllers
             ViewBag.PuedeSubirDocumentosRt = false;
             var permisosCargaRt = SidebarPermissionHelper.Resolve(
                 Session["Rol"] as string ?? string.Empty, Session["RolesRaw"] ?? Session["Roles"]);
+            ViewBag.PuedeRevisarPaqueteFinal = !procesoCerradoOperativamente && permisosCargaRt.EsCoordinadorRol
+                && new DocumentosFinalesWorkflowDAO().ObtenerEstado(id) == AocrEstadosProceso.DocumentosFinalesCoordinador;
             var puedeConsultarHallazgosInstitucionales = permisosCargaRt.EsCoordinadorRol
                 || permisosCargaRt.EsAdministrador || permisosCargaRt.EsDcavRol;
             var informeDaoHallazgos = new InspeccionInformeDAO();

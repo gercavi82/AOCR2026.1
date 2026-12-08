@@ -3411,8 +3411,9 @@
                    .Where(d => d.CodigoNoConformidad == ncSubsanacion.CodigoNoConformidad).ToList()
                : new List<CapaDatos.Entidades.DocumentoSubsanacionRegistro>();
            var documentosGate3Vigentes = documentosGate3
-               .Where(d => d.CodigoDocumentoNuevaVersion.HasValue &&
+               .Where(d => (d.CodigoDocumentoNuevaVersion.HasValue &&
                    !documentosGate3.Any(s => s.CodigoDocumentoOrigen == d.CodigoDocumentoNuevaVersion))
+                   || (d.TipoDocumento == "EVIDENCIA_NC" && d.RutaArchivo == ncSubsanacion.RutaPdfSubsanacionRt))
                .ToList();
            var todosGate3Aceptados = documentosGate3Vigentes.Any() && documentosGate3Vigentes.All(d => d.DecisionInspector == "ACEPTADO_SUBSANACION"); }
         @if (revisarSubsanacionNc)
@@ -3427,35 +3428,51 @@
 
                     @foreach (var docGate3 in documentosGate3Vigentes)
                     {
+                        var evidenciaNc = docGate3.TipoDocumento == "EVIDENCIA_NC";
                         <div class="card mb-3 border-secondary">
                             <div class="card-body">
-                                <h6>@((docGate3.TipoDocumento ?? "Documento").Replace("CNAC", "DGAC")) — versión @(docGate3.VersionAnterior ?? 1) a @(docGate3.VersionNueva ?? 2)</h6>
+                                <h6>@(evidenciaNc ? docGate3.NombreArchivo + " — versión " + docGate3.VersionNueva
+                                    : (docGate3.TipoDocumento ?? "Documento").Replace("CNAC", "DGAC") + " — versión " + (docGate3.VersionAnterior ?? 1) + " a " + (docGate3.VersionNueva ?? 2))</h6>
                                 <p class="small text-muted mb-2"><strong>Observación:</strong> @(docGate3.ObservacionMotivo ?? docGate3.ComentarioInspector ?? "Sin observación registrada")</p>
                                 <div class="d-flex gap-2 flex-wrap mb-3">
-                                    <a class="btn btn-sm btn-outline-secondary" href="@Url.Action("Descargar","Documento",new{id=docGate3.CodigoDocumentoOrigen})" target="_blank">Ver versión anterior</a>
-                                    <a class="btn btn-sm btn-outline-primary" href="@Url.Action("Descargar","Documento",new{id=docGate3.CodigoDocumentoNuevaVersion})" target="_blank">Ver nueva versión</a>
+                                    @if (evidenciaNc)
+                                    {
+                                        <a class="btn btn-sm btn-outline-primary" href="@Url.Action("DescargarSubsanacionNc", "Inspeccion", new { codigoNoConformidad = ncSubsanacion.CodigoNoConformidad, codigoInspeccion = Model.CodigoInspeccion })" target="_blank" rel="noopener">Ver documento actualizado</a>
+                                    }
+                                    else
+                                    {
+                                        <a class="btn btn-sm btn-outline-secondary" href="@Url.Action("Descargar","Documento",new{id=docGate3.CodigoDocumentoOrigen})" target="_blank">Ver versión anterior</a>
+                                        <a class="btn btn-sm btn-outline-primary" href="@Url.Action("Descargar","Documento",new{id=docGate3.CodigoDocumentoNuevaVersion})" target="_blank">Ver nueva versión</a>
+                                    }
                                     @if (!string.IsNullOrWhiteSpace(docGate3.DecisionInspector)) { <span class="badge bg-info text-dark align-self-center">@docGate3.DecisionInspector</span> }
                                 </div>
-                                @using (Html.BeginForm("RevisarDocumentoSubsanado", "Inspeccion", FormMethod.Post))
+                                @if (!evidenciaNc || string.IsNullOrWhiteSpace(docGate3.DecisionInspector))
+                                {
+                                using (Html.BeginForm("RevisarDocumentoSubsanado", "Inspeccion", FormMethod.Post))
                                 {
                                     @Html.AntiForgeryToken()
                                     <input type="hidden" name="codigoNoConformidad" value="@ncSubsanacion.CodigoNoConformidad" />
                                     <input type="hidden" name="codigoInspeccion" value="@Model.CodigoInspeccion" />
-                                    <input type="hidden" name="codigoDocumento" value="@docGate3.CodigoDocumentoNuevaVersion" />
+                                    <input type="hidden" name="codigoDocumento" value="@(evidenciaNc ? docGate3.CodigoDocumento : docGate3.CodigoDocumentoNuevaVersion)" />
+                                    <input type="hidden" name="evidenciaNc" value="@(evidenciaNc ? "true" : "false")" />
                                     <textarea name="comentario" class="form-control form-control-sm mb-2" rows="2" placeholder="Comentario obligatorio para rechazar">@docGate3.ComentarioInspector</textarea>
                                     <button name="decision" value="ACEPTAR" class="btn btn-sm btn-success" type="submit">Aceptar</button>
                                     <button name="decision" value="RECHAZAR" class="btn btn-sm btn-danger" type="submit">Rechazar</button>
+                                }
                                 }
                             </div>
                         </div>
                     }
                     
+                    @if (!string.IsNullOrWhiteSpace(ncSubsanacion.RutaPdfSubsanacionRt) && !documentosGate3Vigentes.Any(d => d.TipoDocumento == "EVIDENCIA_NC"))
+                    {
                     <div class="d-flex align-items-center mb-4">
                         <a href="@Url.Action("DescargarSubsanacionNc","Inspeccion",new{codigoNoConformidad=ncSubsanacion.CodigoNoConformidad,codigoInspeccion=Model.CodigoInspeccion})" target="_blank" class="btn btn-outline-info">
                             <i class="fas fa-file-pdf"></i> Ver Documento de Subsanación
                         </a>
                         <span class="ms-3 text-muted">Enviado el @(ncSubsanacion.FechaSubsanacionRt?.ToString("dd/MM/yyyy HH:mm") ?? "N/D")</span>
                     </div>
+                    }
 
                     <div class="d-flex gap-2">
                         @using (Html.BeginForm("AceptarSubsanacionNc", "Inspeccion", FormMethod.Post, new { @class = "d-inline" }))
@@ -3468,9 +3485,12 @@
                             </button>
                         }
 
+                        @if (documentosGate3Vigentes.Any(d => d.CodigoDocumentoNuevaVersion.HasValue))
+                        {
                         <button type="button" class="btn btn-danger" data-bs-toggle="modal" data-bs-target="#modalDevolverSubsanacion">
                             <i class="fas fa-times"></i> Devolver Subsanación
                         </button>
+                        }
                     </div>
                 </div>
             </div>

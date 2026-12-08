@@ -186,12 +186,13 @@ namespace CapaPresentacion.Controllers
                         NumeroSolicitud = expediente.NumeroSolicitud,
                         Compania = expediente.Compania,
                         TipoNc = "Insatisfactorio" + (string.IsNullOrWhiteSpace(hallazgo.Estacion) ? "" : " · " + hallazgo.Estacion),
+                        Descripcion = hallazgo.Hallazgos,
                         Estado = situacion?.Situacion ?? "Informe insatisfactorio firmado",
                         Responsable = situacion?.Responsable == "COORDINADOR" ? "Coordinación"
                             : situacion?.Responsable == "DCAV" ? "DCAV"
                             : situacion?.Responsable == "RT" ? "Representante Técnico"
                             : situacion?.Responsable == "INSPECTOR" ? expediente.Inspector : expediente.UsuarioActual,
-                        UrlAccion = pendienteCoordinacion ? UrlRevisionHallazgo(urlHelper, hallazgo) : expediente.UrlDetalle + "#hallazgos-inspeccion",
+                        UrlAccion = pendienteCoordinacion ? UrlRevisionHallazgo(urlHelper, hallazgo) : expediente.UrlDetalle + "#hallazgo-" + hallazgo.CodigoInforme,
                         TextoAccion = pendienteCoordinacion ? TextoRevisionHallazgo(hallazgo) : "Ver hallazgos"
                     };
                 })).Concat(noConformidades.Select(x => new DashboardInspeccionNcItemViewModel

@@ -154,6 +154,33 @@
     @* ══════════════════════════════════════════════════════════════
        BLOQUE 3 — CORRECCIÓN DE DOCUMENTOS
        ══════════════════════════════════════════════════════════════ *@
+    @if (Model.NoConformidadEvidencia != null)
+    {
+        var nc = Model.NoConformidadEvidencia;
+        <section class="card shadow-sm mb-4">
+            <div class="card-body p-4">
+                <h5>Cargar documento actualizado para la no conformidad</h5>
+                <p><strong>@nc.NumeroNoConformidad</strong> · @nc.Detalle</p>
+                @if (!string.IsNullOrWhiteSpace(nc.ObservacionDevolucion))
+                {
+                    <p class="alert alert-warning">@nc.ObservacionDevolucion</p>
+                }
+                <p>Adjunte en un solo PDF los documentos que responden al hallazgo. El inspector revisará el archivo.</p>
+                @using (Html.BeginForm("EnviarEvidenciaNoConformidad", "SolicitudAOCR", FormMethod.Post, new { enctype = "multipart/form-data" }))
+                {
+                    @Html.AntiForgeryToken()
+                    @Html.Hidden("codigoSolicitud", Model.CodigoSolicitud)
+                    @Html.Hidden("codigoNoConformidad", nc.CodigoNoConformidad)
+                    <label for="archivoEvidencia" class="form-label fw-semibold">Documento actualizado (PDF, máximo 10 MB)</label>
+                    <input type="file" id="archivoEvidencia" name="archivoEvidencia" class="form-control mb-3" accept=".pdf,application/pdf" required />
+                    <button type="submit" class="btn btn-success">Enviar al inspector</button>
+                    <a class="btn btn-outline-secondary" href="@Url.Action("Detalle", new { id = Model.CodigoSolicitud })">Volver al expediente</a>
+                }
+            </div>
+        </section>
+    }
+    else
+    {
     <form method="post" action="@Url.Action("EnviarSubsanacionAlInspector", "SolicitudAOCR")" enctype="multipart/form-data" id="formSubsanar">
         @Html.AntiForgeryToken()
         <input type="hidden" name="codigoSolicitud" value="@Model.CodigoSolicitud" />
@@ -336,6 +363,7 @@
             </div>
         }
     </form>
+    }
 </div>
 
 @section scripts {

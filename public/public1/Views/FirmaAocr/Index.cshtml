@@ -15,7 +15,7 @@
 <link rel="stylesheet" href="@Url.Content("~/Content/firma-aocr.css")" />
 
 @if(ViewBag.PuedeRevisarPaquete == true) {
-    <section class="card mb-3"><div class="card-body">
+    <section class="card mb-3" id="revision-paquete-final"><div class="card-body">
         <h2>Revisión del Coordinador</h2>
         <p>Compruebe los documentos vigentes antes de remitirlos a DCAV.</p>
         @Html.Action("DocumentosRevisionExpediente","Dircav",new{solicitudId=Model.SolicitudId})
@@ -25,7 +25,7 @@
             <input type="hidden" name="versionEsperada" value="@ViewBag.VersionPaquete" />
             <label for="observacionPaquete">Observación de revisión (obligatoria al devolver)</label>
             <textarea class="form-control mb-2" id="observacionPaquete" name="observacion" maxlength="3000"></textarea>
-            <button class="btn btn-success" type="submit">@(documentos.Count == 1 ? "Remitir CL a DCAV" : "Remitir AOCR y CL a DCAV")</button>
+            <button class="btn btn-success" type="submit">Enviar al DCAV</button>
             <button class="btn btn-outline-danger" type="submit" name="devolver" value="true">Devolver al Inspector</button>
         </form>
     </div></section>

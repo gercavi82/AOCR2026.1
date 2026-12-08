@@ -11,20 +11,6 @@ namespace CapaDatos.DAOs
         private string CS => ConexionDAO.CadenaConexion;
         private const string TABLA = "public.aocr_tbnoconformidad";
 
-        public int[] ObtenerSolicitudesPendientesFirmaDcav()
-        {
-            var solicitudes = new List<int>();
-            using (var conn = new NpgsqlConnection(CS))
-            using (var cmd = new NpgsqlCommand($"SELECT DISTINCT codigo_solicitud FROM {TABLA} WHERE estado=@estado ORDER BY codigo_solicitud;", conn))
-            {
-                conn.Open();
-                cmd.Parameters.AddWithValue("@estado", NoConformidad.PendienteFirmaDcav);
-                using (var reader = cmd.ExecuteReader())
-                    while (reader.Read()) solicitudes.Add(reader.GetInt32(0));
-            }
-            return solicitudes.ToArray();
-        }
-
         private static bool TryGetOrdinal(NpgsqlDataReader dr, string column, out int ordinal)
         {
             ordinal = -1;
@@ -275,8 +261,56 @@ WHERE codigo_no_conformidad=@id AND estado='SUBSANADA_RT' AND UPPER(tipo_ruta)='
 #pragma warning restore 162
         }
 
+        public bool RegistrarEvidenciaSubsanacionRt(int ncId, int solicitudId, int usuarioId,
+            string nombre, string ruta, long tamano, string hash)
+        {
+            const string sql = @"
+UPDATE public.aocr_tbnoconformidad n
+SET estado='SUBSANADA_RT', ruta_pdf_subsanacion_rt=@ruta, fecha_subsanacion_rt=NOW(),
+    observacion_devolucion=NULL, updated_at=NOW()
+WHERE n.codigo_no_conformidad=@nc AND n.codigo_solicitud=@solicitud AND n.tipo_ruta='SIN_INSPECCION'
+AND n.estado IN ('FIRMADA_DCAV','FIRMADA_COORDINADOR','EN_SUBSANACION','SUBSANACION_DEVUELTA')
+AND EXISTS (SELECT 1 FROM public.aocr_tbsolicitud s WHERE s.codigo_solicitud=@solicitud
+    AND s.codigo_usuario=@usuario AND s.deleted_at IS NULL)
+AND n.codigo_no_conformidad=(SELECT t.codigo_no_conformidad FROM public.aocr_tbnoconformidad t
+    WHERE t.codigo_informe=n.codigo_informe ORDER BY t.version DESC,t.codigo_no_conformidad DESC LIMIT 1);";
+            using (var cn = new NpgsqlConnection(CS))
+            {
+                cn.Open();
+                using (var tx = cn.BeginTransaction())
+                {
+                    using (var cmd = new NpgsqlCommand(sql, cn, tx))
+                    {
+                        cmd.Parameters.AddWithValue("@nc", ncId);
+                        cmd.Parameters.AddWithValue("@solicitud", solicitudId);
+                        cmd.Parameters.AddWithValue("@usuario", usuarioId);
+                        cmd.Parameters.AddWithValue("@ruta", ruta);
+                        if (cmd.ExecuteNonQuery() != 1) return false;
+                    }
+
+                    using (var cmd = new NpgsqlCommand(@"
+INSERT INTO public.aocr_tbdocumento_subsanacion
+(codigo_no_conformidad, nombre_archivo, ruta_archivo, tipo_documento, tamanio_bytes,
+ fecha_carga, codigo_usuario_carga, version_nueva, hash_sha256)
+SELECT @nc,@nombre,@ruta,'EVIDENCIA_NC',@tamano,NOW(),@usuario,COALESCE(MAX(version_nueva),0)+1,@hash
+FROM public.aocr_tbdocumento_subsanacion WHERE codigo_no_conformidad=@nc AND tipo_documento='EVIDENCIA_NC';", cn, tx))
+                    {
+                        cmd.Parameters.AddWithValue("@nc", ncId);
+                        cmd.Parameters.AddWithValue("@nombre", nombre);
+                        cmd.Parameters.AddWithValue("@ruta", ruta);
+                        cmd.Parameters.AddWithValue("@tamano", tamano);
+                        cmd.Parameters.AddWithValue("@usuario", usuarioId);
+                        cmd.Parameters.AddWithValue("@hash", hash);
+                        cmd.ExecuteNonQuery();
+                    }
+                    tx.Commit();
+                    return true;
+                }
+            }
+        }
+
         public bool RegistrarDecisionDocumentoSubsanado(int codigoNoConformidad, int codigoDocumentoNuevaVersion,
-            bool aceptar, string comentario, int usuarioInspector)
+            bool aceptar, string comentario, int usuarioInspector, bool evidenciaNc = false)
         {
             if (codigoNoConformidad <= 0 || codigoDocumentoNuevaVersion <= 0 || usuarioInspector <= 0) return false;
             comentario = (comentario ?? string.Empty).Trim();
@@ -296,7 +330,10 @@ UPDATE public.aocr_tbdocumento_subsanacion ds
 SET decision_inspector=@decision, comentario_inspector=@comentario,
     codigo_usuario_revision=@usuario, fecha_revision=NOW()
 FROM public.aocr_tbnoconformidad nc
-WHERE ds.codigo_no_conformidad=@nc AND ds.codigo_documento_nueva_version=@documento
+WHERE ds.codigo_no_conformidad=@nc
+  AND (CASE WHEN @evidencia THEN ds.codigo_documento=@documento AND ds.tipo_documento='EVIDENCIA_NC'
+      AND ds.ruta_archivo=nc.ruta_pdf_subsanacion_rt AND ds.decision_inspector IS NULL
+      ELSE ds.codigo_documento_nueva_version=@documento END)
   AND nc.codigo_no_conformidad=ds.codigo_no_conformidad
   AND UPPER(nc.tipo_ruta)='SIN_INSPECCION'
   AND nc.estado IN ('SUBSANADA_RT','EN_REVISION_INSPECTOR','SUBSANACION_DEVUELTA');", cn, tx))
@@ -306,21 +343,25 @@ WHERE ds.codigo_no_conformidad=@nc AND ds.codigo_documento_nueva_version=@docume
                             cmd.Parameters.AddWithValue("@usuario", usuarioInspector);
                             cmd.Parameters.AddWithValue("@nc", codigoNoConformidad);
                             cmd.Parameters.AddWithValue("@documento", codigoDocumentoNuevaVersion);
+                            cmd.Parameters.AddWithValue("@evidencia", evidenciaNc);
                             if (cmd.ExecuteNonQuery() != 1) return false;
                         }
 
-                        using (var cmd = new NpgsqlCommand(@"
+                        if (!evidenciaNc)
+                        {
+                            using (var cmd = new NpgsqlCommand(@"
 UPDATE public.aocr_tbdocumento
 SET estado=@estado, validado=@validado, observaciones=@comentario,
     fecha_validacion=NOW(), validado_por=@usuario_texto, updated_at=NOW(), updated_by=@usuario_texto
 WHERE codigo_documento=@documento;", cn, tx))
                         {
-                            cmd.Parameters.AddWithValue("@estado", decision);
-                            cmd.Parameters.AddWithValue("@validado", aceptar);
-                            cmd.Parameters.AddWithValue("@comentario", aceptar ? (object)DBNull.Value : comentario);
-                            cmd.Parameters.AddWithValue("@usuario_texto", usuarioInspector.ToString());
-                            cmd.Parameters.AddWithValue("@documento", codigoDocumentoNuevaVersion);
-                            if (cmd.ExecuteNonQuery() != 1) return false;
+                                cmd.Parameters.AddWithValue("@estado", decision);
+                                cmd.Parameters.AddWithValue("@validado", aceptar);
+                                cmd.Parameters.AddWithValue("@comentario", aceptar ? (object)DBNull.Value : comentario);
+                                cmd.Parameters.AddWithValue("@usuario_texto", usuarioInspector.ToString());
+                                cmd.Parameters.AddWithValue("@documento", codigoDocumentoNuevaVersion);
+                                if (cmd.ExecuteNonQuery() != 1) return false;
+                            }
                         }
 
                         using (var cmd = new NpgsqlCommand(@"
@@ -365,10 +406,12 @@ AND estado IN ('SUBSANADA_RT','EN_REVISION_INSPECTOR') FOR UPDATE;", cn, tx))
 WITH hojas AS (
  SELECT ds.* FROM public.aocr_tbdocumento_subsanacion ds
  WHERE ds.codigo_no_conformidad=@nc
-   AND ds.codigo_documento_nueva_version IS NOT NULL
+   AND ((ds.codigo_documento_nueva_version IS NOT NULL
    AND NOT EXISTS (SELECT 1 FROM public.aocr_tbdocumento_subsanacion sig
                    WHERE sig.codigo_no_conformidad=ds.codigo_no_conformidad
-                     AND sig.codigo_documento_origen=ds.codigo_documento_nueva_version)
+                     AND sig.codigo_documento_origen=ds.codigo_documento_nueva_version))
+   OR (ds.tipo_documento='EVIDENCIA_NC' AND ds.ruta_archivo=(
+       SELECT n.ruta_pdf_subsanacion_rt FROM public.aocr_tbnoconformidad n WHERE n.codigo_no_conformidad=@nc)))
 )
 SELECT COUNT(*) FILTER (WHERE decision_inspector='ACEPTADO_SUBSANACION'), COUNT(*)
 FROM hojas;", cn, tx))

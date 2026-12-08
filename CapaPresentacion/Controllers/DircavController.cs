@@ -11,10 +11,12 @@ using CapaModelo;
 using CapaModelo.Common;
 using CapaModelo.DTOs;
 using CapaNegocio;
+using CapaNegocio.Helpers;
 using CapaNegocio.Interfaces;
 using CapaNegocio.Services;
 using CapaPresentacion.Filters;
 using CapaPresentacion.Helpers;
+using CapaPresentacion.Models;
 
 namespace CapaPresentacion.Controllers
 {
@@ -174,19 +176,26 @@ namespace CapaPresentacion.Controllers
             }
             else if (activeTab == "no-conformidades")
             {
-                var ids = new NoConformidadDAO().ObtenerSolicitudesPendientesFirmaDcav();
-                ViewBag.NoConformidadesPendientes = new InspeccionInformeDAO().ListarHallazgosFirmados(ids)
-                    .Where(h => h.EstadoNoConformidad == NoConformidad.PendienteFirmaDcav)
+                ViewBag.NoConformidadesDcav = new InspeccionInformeDAO().ListarHallazgosDcav()
+                    .OrderByDescending(h => h.EstadoNoConformidad == NoConformidad.PendienteFirmaDcav)
                     .GroupBy(h => h.CodigoSolicitud)
                     .SelectMany(grupo =>
                     {
                         var solicitud = _solicitudDao.ObtenerPorId(grupo.Key);
-                        return grupo.Select(h => new CapaPresentacion.Models.DashboardInspeccionNcItemViewModel
+                        return grupo.Select(h =>
                         {
-                            NumeroSolicitud = solicitud?.NumeroSolicitud ?? grupo.Key.ToString(),
-                            Compania = solicitud?.RazonSocial ?? solicitud?.NombreOperador,
-                            TipoNc = h.Estacion,
-                            UrlAccion = Url.Action("Detalle", "SolicitudAOCR", new { id = grupo.Key }) + "#hallazgos-inspeccion"
+                            var pendienteFirma = h.EstadoNoConformidad == NoConformidad.PendienteFirmaDcav;
+                            var situacion = SituacionTramiteDashboardHelper.ResolverSituacionHallazgos(new[] { h });
+                            return new DashboardInspeccionNcItemViewModel
+                            {
+                                NumeroSolicitud = solicitud?.NumeroSolicitud ?? grupo.Key.ToString(),
+                                Compania = solicitud?.RazonSocial ?? solicitud?.NombreOperador,
+                                TipoNc = h.Estacion,
+                                Descripcion = h.Hallazgos,
+                                Estado = situacion?.Situacion ?? "No conformidad firmada por DCAV",
+                                UrlAccion = Url.Action("Detalle", "SolicitudAOCR", new { id = grupo.Key }) + "#hallazgo-" + h.CodigoInforme,
+                                TextoAccion = pendienteFirma ? "Revisar y firmar" : "Ver no conformidad"
+                            };
                         });
                     }).ToList();
             }

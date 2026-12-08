@@ -20,10 +20,15 @@ namespace CapaDatos.DAOs
             return ListarHallazgos(solicitudes, true);
         }
 
-        private List<HallazgoInspeccionFirmado> ListarHallazgos(int[] solicitudes, bool paraRt)
+        public List<HallazgoInspeccionFirmado> ListarHallazgosDcav()
+        {
+            return ListarHallazgos(Array.Empty<int>(), false, paraDcav: true);
+        }
+
+        private List<HallazgoInspeccionFirmado> ListarHallazgos(int[] solicitudes, bool paraRt, bool paraDcav = false)
         {
             var hallazgos = new List<HallazgoInspeccionFirmado>();
-            if (solicitudes.Length == 0) return hallazgos;
+            if (!paraDcav && solicitudes.Length == 0) return hallazgos;
 
             const string sql = @"WITH informes AS (
     SELECT
@@ -33,7 +38,7 @@ namespace CapaDatos.DAOs
         ROW_NUMBER() OVER (PARTITION BY r.codigo_inspeccion, r.estacion_id ORDER BY r.version DESC, r.codigo_informe DESC) AS orden
     FROM public.aocr_tbinforme_inspeccion r
     JOIN public.aocr_tbinspeccion i ON i.codigo_inspeccion = r.codigo_inspeccion
-    WHERE i.codigo_solicitud = ANY(@solicitudes)
+    WHERE @paraDcav OR i.codigo_solicitud = ANY(@solicitudes)
 )
 SELECT r.codigo_solicitud, r.codigo_informe,
     COALESCE(NULLIF(TRIM(e.estacion_codigo), ''), e.estacion_nombre, '') AS estacion,
@@ -49,7 +54,8 @@ FROM informes r
 LEFT JOIN public.aocr_tbsolicitud_estacion e ON e.id = r.estacion_id AND e.solicitud_id = r.codigo_solicitud
 LEFT JOIN LATERAL (
     SELECT n.codigo_no_conformidad, n.estado, n.tipo_ruta, n.detalle, (to_jsonb(n)->>'codigo_inspeccion_nueva') IS NOT NULL
-        OR (to_jsonb(n)->>'codigo_solicitud_nueva') IS NOT NULL AS tiene_nueva_inspeccion
+        OR (to_jsonb(n)->>'codigo_solicitud_nueva') IS NOT NULL AS tiene_nueva_inspeccion,
+        (to_jsonb(n)->>'fecha_firma_dcav') IS NOT NULL AS firma_dcav_registrada
     FROM public.aocr_tbnoconformidad n
     WHERE n.codigo_informe = r.codigo_informe AND n.codigo_solicitud = r.codigo_solicitud
     ORDER BY n.version DESC, n.codigo_no_conformidad DESC LIMIT 1
@@ -61,6 +67,7 @@ WHERE ((@paraRt AND nc.codigo_no_conformidad IS NOT NULL)
     AND UPPER(COALESCE(r.estado_informe, '')) NOT LIKE '%DEVUELT%'
     AND UPPER(COALESCE(r.estado_informe, '')) NOT LIKE '%RECHAZ%'))
     AND UPPER(COALESCE(nc.estado, '')) <> 'CERRADA'
+    AND (NOT @paraDcav OR nc.estado IN ('PENDIENTE_FIRMA_DCAV', 'FIRMADA_DCAV') OR nc.firma_dcav_registrada)
 ORDER BY r.codigo_informe;";
 
             using (var cn = new NpgsqlConnection(_cs))
@@ -70,6 +77,7 @@ ORDER BY r.codigo_informe;";
                 EnsureSchema(cn);
                 cmd.Parameters.AddWithValue("@solicitudes", solicitudes);
                 cmd.Parameters.AddWithValue("@paraRt", paraRt);
+                cmd.Parameters.AddWithValue("@paraDcav", paraDcav);
                 using (var rd = cmd.ExecuteReader())
                 {
                     while (rd.Read())
