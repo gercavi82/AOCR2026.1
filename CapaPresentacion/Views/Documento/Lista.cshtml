@@ -26,6 +26,7 @@
     var origenDocumentos = (Request.QueryString["origen"] ?? "revision-documental").Trim();
     var esModoVerDocumentacion = string.Equals(modoDocumentos, "ver", System.StringComparison.OrdinalIgnoreCase);
     var esModoRevisionDocumental = !esModoVerDocumentacion;
+    var esConsultaRevisionDcav = ViewBag.EsConsultaRevisionDcav == true;
     var esConsultaAceptados = ViewBag.EsConsultaAceptados as bool? ?? false;
     var esFaseInspectorDocumental = ViewBag.EsFaseInspectorDocumental as bool? ?? false;
     var operadoraContexto = (ViewBag.OperadoraEae ?? string.Empty).ToString().Trim();
@@ -57,7 +58,7 @@
             : "El expediente se mantiene visible con el mismo contexto documental, aunque las decisiones operativas no están disponibles para el usuario actual.");
     var modoVisible = esModoVerDocumentacion
         ? "Ver documentación"
-        : (puedeRevisarDocumentos ? "Revisión documental activa" : "Revisión documental bloqueada");
+        : (esConsultaRevisionDcav ? "Consulta de la revisión documental" : puedeRevisarDocumentos ? "Revisión documental activa" : "Revisión documental bloqueada");
     var estadoTarjetaTitulo = esModoVerDocumentacion ? "Estado de consulta" : "Capacidad operativa";
     var estadoTarjetaValor = esModoVerDocumentacion
         ? "Solo lectura"

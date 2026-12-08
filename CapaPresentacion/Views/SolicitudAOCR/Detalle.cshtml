@@ -38,6 +38,7 @@
         && (!string.IsNullOrWhiteSpace(Model.AeropuertosEcuador) || !string.IsNullOrWhiteSpace(Model.AeropuertosEcuadorOtros));
     var puedeInspectorDocumental =
         !procesoCerradoOperativamente &&
+        !permisosRolActivo.EsDcavRol &&
         User.IsInRole("Inspector") &&
         (estadoActual == EstadoSolicitud.Pendiente
          || estadoActual == EstadoSolicitud.EnRevision
@@ -116,6 +117,22 @@
         PuedeAbrirRevisionDocumental = puedeAbrirRevisionDocumentalDirecta,
         TituloBloqueoRevisionDocumental = tituloBloqueoRevisionDocumental
     };
+    if (permisosRolActivo.EsDcavRol)
+    {
+        var pendienteAceptacionDcav = !procesoCerradoOperativamente && Model.CodigoSolicitud > 0
+            && string.Equals(Model.Estado, AocrEstadosProceso.PendienteDircav, StringComparison.OrdinalIgnoreCase);
+        accesosDocumentalesSolicitudVm.MostrarRevisionDocumental = Model.CodigoSolicitud > 0;
+        accesosDocumentalesSolicitudVm.PuedeAbrirRevisionDocumental = accesosDocumentalesSolicitudVm.MostrarRevisionDocumental;
+        accesosDocumentalesSolicitudVm.UrlRevisionDocumental = pendienteAceptacionDcav
+            ? Url.Action("Detalle", "Dircav", new { id = Model.CodigoSolicitud })
+            : Url.Action("Lista", "Documento", new { solicitudId = Model.CodigoSolicitud, modo = "revision", origen = "solicitud-detalle" });
+        accesosDocumentalesSolicitudVm.TextoAccesoRevision = pendienteAceptacionDcav
+            ? "Revisar para aceptación documental"
+            : "Consultar revisión documental";
+        accesosDocumentalesSolicitudVm.TextoAyudaRevision = pendienteAceptacionDcav
+            ? "Abra el expediente DIRCAV para aceptar la documentación o devolverla a Coordinación."
+            : "Consulte los estados y las observaciones de los documentos.";
+    }
     var urlInspeccionVinculada = puedeAbrirInspeccionVinculada
         ? Url.Action("Detalle", "Inspeccion", new { id = inspeccionVinculada.CodigoInspeccion })
         : string.Empty;
@@ -1847,6 +1864,11 @@
                 }
                 @Html.Partial("_DocumentoWorkflowActions", accesosDocumentalesSolicitudVm)
             </div>
+
+            @if (permisosRolActivo.EsDcavRol && string.Equals(Model.Estado, AocrEstadosProceso.DesignacionFirmadaDircav, StringComparison.OrdinalIgnoreCase))
+            {
+                <p class="text-muted mt-2 mb-0">El DCAV ya aceptó la documentación y firmó la designación.</p>
+            }
 
             @if (permisosRolActivo.EsInspectorRol && !puedeGenerarAocr && !aocrYaGenerado)
             {

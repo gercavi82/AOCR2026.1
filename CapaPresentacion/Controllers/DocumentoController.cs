@@ -71,6 +71,7 @@ namespace CapaPresentacion.Controllers
                 int usuarioId;
                 var tieneUsuario = TryObtenerUsuarioActualId(out usuarioId);
                 var modoNormalizado = (modo ?? string.Empty).Trim();
+                var esRolDcav = RoleGroupingHelper.IsDircav(Convert.ToString(Session["Rol"]));
                 var esConsultaAceptados = string.Equals(modoNormalizado, "aceptados", StringComparison.OrdinalIgnoreCase);
                 if (esConsultaAceptados && (!tieneUsuario || !AocrRolesInstitucionales.EsInspector(Convert.ToString(Session["Rol"]))))
                     return new HttpStatusCodeResult(HttpStatusCode.Forbidden);
@@ -90,7 +91,8 @@ namespace CapaPresentacion.Controllers
 
                 Inspeccion inspeccionVinculada;
                 string rolesActuales;
-                var puedeVer = PuedeVerDocumentosSolicitud(solicitud, tieneUsuario ? usuarioId : 0, out inspeccionVinculada, out rolesActuales);
+                var puedeVer = PuedeVerDocumentosSolicitud(solicitud, tieneUsuario ? usuarioId : 0,
+                    out inspeccionVinculada, out rolesActuales, permitirConsultaDcav: true);
                 if (esConsultaAceptados && !puedeVer) return new HttpStatusCodeResult(HttpStatusCode.Forbidden);
 
                 var documentos = ObtenerDocumentosVigentesParaListado(_documentoBL.ObtenerPorSolicitud(solicitudId), solicitud);
@@ -128,6 +130,7 @@ namespace CapaPresentacion.Controllers
                 var esModoVerSolicitado = string.IsNullOrWhiteSpace(modoNormalizado)
                     || string.Equals(modoNormalizado, "ver", StringComparison.OrdinalIgnoreCase);
                 if (esModoVerSolicitado
+                    && !esRolDcav
                     && !esModoSubsanacionRt
                     && !esConsultaExplicita
                     && PuedeRevisarDocumentosSolicitud(solicitud, tieneUsuario ? usuarioId : 0, inspeccionVinculada)
@@ -151,9 +154,10 @@ namespace CapaPresentacion.Controllers
 
                 var esModoRevisionDocumental = EsModoRevisionDocumental(modo);
                 var esModoVerDocumentacion = !esModoRevisionDocumental;
-                var puedeRevisar = esModoRevisionDocumental && PuedeRevisarDocumentosSolicitud(solicitud, tieneUsuario ? usuarioId : 0, inspeccionVinculada);
-                var puedeReabrir = esModoRevisionDocumental && PuedeReabrirRevisionDocumental(solicitud, tieneUsuario ? usuarioId : 0);
-                var puedeRevisarEnModoRevision = !esConsultaAceptados && PuedeRevisarDocumentosSolicitud(solicitud, tieneUsuario ? usuarioId : 0, inspeccionVinculada);
+                var puedeRevisarEnModoRevision = !esRolDcav && !esConsultaAceptados
+                    && PuedeRevisarDocumentosSolicitud(solicitud, tieneUsuario ? usuarioId : 0, inspeccionVinculada);
+                var puedeRevisar = esModoRevisionDocumental && puedeRevisarEnModoRevision;
+                var puedeReabrir = esModoRevisionDocumental && !esRolDcav && PuedeReabrirRevisionDocumental(solicitud, tieneUsuario ? usuarioId : 0);
 
                 System.Diagnostics.Trace.TraceInformation(
                     "[DOC_SOLICITUD] solicitudId=" + solicitudId +
@@ -197,6 +201,7 @@ namespace CapaPresentacion.Controllers
                     new RevisionDocumentalService().PuedeRegistrarPlanificacionDocumental(solicitudId);
                 ViewBag.PuedeReabrirDocumentos = puedeReabrir;
                 ViewBag.ModoDocumentos = esModoRevisionDocumental ? "revision" : "ver";
+                ViewBag.EsConsultaRevisionDcav = esRolDcav && esModoRevisionDocumental;
                 ViewBag.EsConsultaAceptados = esConsultaAceptados;
                 ViewBag.EsFaseInspectorDocumental = esConsultaAceptados || _solicitudAocrInfraBL.RequiereDecisionDocumentalInspector(solicitudId);
                 ViewBag.OperadoraEae = ObtenerOperadoraEaeVisible(solicitud);
@@ -458,7 +463,8 @@ namespace CapaPresentacion.Controllers
 
                 Inspeccion inspeccionVinculada;
                 string rolesActuales;
-                if (!PuedeVerDocumentosSolicitud(solicitud, usuarioId, out inspeccionVinculada, out rolesActuales))
+                if (!PuedeVerDocumentosSolicitud(solicitud, usuarioId, out inspeccionVinculada, out rolesActuales,
+                    permitirConsultaDcav: true))
                 {
                     return new HttpStatusCodeResult(HttpStatusCode.Forbidden, "No tiene permisos para acceder a este documento.");
                 }
@@ -988,7 +994,8 @@ namespace CapaPresentacion.Controllers
             }
         }
 
-        private bool PuedeVerDocumentosSolicitud(SolicitudAOCR solicitud, int usuarioId, out Inspeccion inspeccionVinculada, out string rolesActuales)
+        private bool PuedeVerDocumentosSolicitud(SolicitudAOCR solicitud, int usuarioId, out Inspeccion inspeccionVinculada,
+            out string rolesActuales, bool permitirConsultaDcav = false)
         {
             var roles = ObtenerRolesActuales();
             rolesActuales = string.Join(",", roles);
@@ -1001,11 +1008,13 @@ namespace CapaPresentacion.Controllers
 
             var esAdmin = roles.Any(r => RoleGroupingHelper.IsAdministrador(r));
             var esCoordinacion = roles.Any(r => RoleGroupingHelper.IsCoordinacion(r));
+            var puedeConsultarDcav = permitirConsultaDcav && usuarioId > 0
+                && RoleGroupingHelper.IsDircav(Convert.ToString(Session["Rol"]));
             var esPropietario = usuarioId > 0 && solicitud != null && solicitud.CodigoUsuario == usuarioId;
             var identidadInspector = ConstruirIdentidadInspectorActual(usuarioId);
             var esInspectorAsignado = EsInspectorAsignadoActual(solicitud, inspecciones, identidadInspector);
 
-            return esAdmin || esCoordinacion || esPropietario || esInspectorAsignado;
+            return esAdmin || esCoordinacion || puedeConsultarDcav || esPropietario || esInspectorAsignado;
         }
 
         private bool PuedeRevisarDocumentosSolicitud(SolicitudAOCR solicitud, int usuarioId, Inspeccion inspeccionVinculada)
